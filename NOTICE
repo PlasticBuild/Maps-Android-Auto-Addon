@@ -1,0 +1,15 @@
+Maps Android Auto add-on
+=======================
+
+The Maps projection and navigation adapter is adapted from JohninNL's
+nl-morphe-patches, GPLv3.
+https://gitlab.com/johninnld/nl-morphe-patches/-/tree/711bfe7053cf5fe8a1565aea3eb2318530c2013a
+
+The Android Auto settings are adapted from JohninNL's live car options
+(commit 3b37b19) to the 26.44 settings getters and bearinmindcat's separate
+Customization screen.
+
+The included port targets Maps 26.44.06.1006895251. It uses AndroidX's
+Android Auto host certificate allowlist and omits the donor's external
+warning integration. The source compiles independently of bearinmindcat's
+patch bundle. See LICENSE for terms.
