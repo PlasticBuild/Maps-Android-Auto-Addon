@@ -548,6 +548,12 @@ public final class ProjectionRenderer {
         if (surface != null) surface.release();
         surface = null;
     }
+    android.widget.EditText focusedSearchEditor() throws Exception {
+        View root = decor();
+        View focused = root == null ? null : root.findFocus();
+        return focused instanceof android.widget.EditText ? (android.widget.EditText) focused : null;
+    }
+
     private View decor() throws Exception {
         if (!created || controller == null) return null;
         Object presentation = field(controller, "k");
