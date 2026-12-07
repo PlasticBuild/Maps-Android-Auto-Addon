@@ -219,7 +219,7 @@ public final class NativeCarService extends Service {
         if (active != session || session.closed || session.failure != null) return;
         try {
             clearKeyboard(session);
-            session.keyboard = new NativeKeyboard(input, editor);
+            session.keyboard = new NativeKeyboard(input, editor, session.renderer.focusedSearchEditor());
             invalidate(session);
         } catch (Exception error) { recoverSearch(session, error); }
     }
