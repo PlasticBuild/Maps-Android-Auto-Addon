@@ -221,7 +221,14 @@ public final class NativeCarService extends Service {
             clearKeyboard(session);
             session.keyboard = new NativeKeyboard(input, editor);
             invalidate(session);
-        } catch (Exception error) { failed(session, error); }
+        } catch (Exception error) { recoverSearch(session, error); }
+    }
+
+    private void recoverSearch(Session session, Exception error) {
+        Log.w("MapsNativeCar", "Could not continue car search", error);
+        clearKeyboard(session);
+        if (session.renderer != null) session.renderer.back();
+        invalidate(session);
     }
 
     private interface Action { void run() throws Exception; }
@@ -544,7 +551,7 @@ public final class NativeCarService extends Service {
                             try {
                                 NativeKeyboard input = session.keyboard;
                                 Bundle template = session.failure != null ? CarProtocol.template(session.failure)
-                                        : input != null ? searchTemplate(session,input)
+                                        : input != null ? searchTemplateOrMap(session,input)
                                         : nativeTemplate(session);
                                 session.screens.apply(template);
                                 CarProtocol.complete(callback, template, null);
@@ -592,9 +599,16 @@ public final class NativeCarService extends Service {
         }
     }
 
-    private Bundle searchTemplate(Session session,NativeKeyboard input)throws Exception{
-        NativeCarContent.Page page=session.renderer.content(input.text());
-        return CarProtocol.searchTemplate(input.text(),input.hint(),new SearchBinder(session,input),page==null?java.util.Collections.emptyList():contentRows(session,page));
+    private Bundle searchTemplateOrMap(Session session, NativeKeyboard input) throws Exception {
+        try {
+            String query = input.text();
+            NativeCarContent.Page page = session.renderer.content(query);
+            return CarProtocol.searchTemplate(query, input.hint(), new SearchBinder(session, input),
+                    page == null ? java.util.Collections.emptyList() : contentRows(session, page));
+        } catch (Exception error) {
+            recoverSearch(session, error);
+            return nativeTemplate(session);
+        }
     }
     private List<Bundle> contentRows(Session session,NativeCarContent.Page page){
         List<Bundle> rows=new ArrayList<>();
@@ -627,10 +641,15 @@ public final class NativeCarService extends Service {
                 if (session.keyboard != input) throw new SecurityException("Maps input connection replaced");
                 dispatch(session, callback, true, () -> {
                     if (session.keyboard != input) throw new SecurityException("Maps input connection replaced");
-                    if (code == 2) input.replace(query);
-                    else {
-                        input.submit(query);
-                        clearKeyboard(session); invalidate(session);
+                    try {
+                        if (code == 2) input.replace(query);
+                        else {
+                            input.submit(query);
+                            clearKeyboard(session);
+                            invalidate(session);
+                        }
+                    } catch (Exception error) {
+                        recoverSearch(session, error);
                     }
                 });
             } catch (Exception error) { CarProtocol.complete(callback, null, error); }
