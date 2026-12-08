@@ -3,6 +3,8 @@
 This separate Morphe source targets Google Maps 26.44.06.1006895251.
 Select the add-on and your bearinmindcat patches in the same Expert mode run.
 
+- **Hide Google Maps corner logo** hides the map wordmark on the phone and in Android Auto. Enable it in Morphe before patching.
+- **Hide on-map copyright line** hides the text credit along the map edge. This is a separate option in Morphe.
 - **Android Auto options** adds three live switches under **Customization →
   Android Auto**. Keep bearinmindcat's **Customization screen** patch enabled.
   Maps still reads its own saved settings. A startup setting takes effect the

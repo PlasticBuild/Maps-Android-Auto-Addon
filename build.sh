@@ -51,7 +51,7 @@ PY
 
 java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 26 --lib "$android_jar" \
     --classpath "$morphe_jar" --output "$build_dir/patch-dex" "$build_dir/patch.jar"
-java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 29 --lib "$android_jar" \
+java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 29 --lib "$(dirname "$(dirname "$(realpath "$(command -v java)")")")" --lib "$android_jar" \
     --classpath "$build_dir/compile-only" --output "$build_dir/car-dex" "$build_dir/car.jar"
 
 python3 - "$build_dir" <<'PY'
@@ -65,14 +65,14 @@ manifest = "\r\n".join((
     "Manifest-Version: 1.0",
     "Name: Maps Android Auto add-on",
     "Description: Optional Android Auto navigation for Google Maps",
-    "Version: 0.2.5",
+    "Version: 0.2.7",
     f"Timestamp: {int(time.time() * 1000)}",
     "License: GPLv3",
     "Patcher-Version: 2.0.0",
     "",
     "",
 ))
-bundle = Path("dist/maps-android-auto-addon-0.2.5.mpp")
+bundle = Path("dist/maps-android-auto-addon-0.2.7.mpp")
 with ZipFile(bundle, "w", ZIP_DEFLATED) as archive:
     archive.writestr("META-INF/MANIFEST.MF", manifest)
     classes = build / "patch-java"
