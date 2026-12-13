@@ -32,6 +32,22 @@ public final class CarSettingsActivity extends Activity {
             "Keep the last satellite view where Maps supports restoring it.");
         toggle(body, CarSettings.NAVATAR, "Keep your navatar in the car",
             "Keep the vehicle avatar you already use in Maps.");
+        TextView label = new TextView(this);
+        label.setText("Starting navigation zoom");
+        label.setTextSize(17);
+        body.addView(label);
+        android.widget.RadioGroup choices = new android.widget.RadioGroup(this);
+        int selected = CarSettings.zoom(this);
+        for (int step = -4; step <= 4; step++) {
+            final int value = step;
+            android.widget.RadioButton button = new android.widget.RadioButton(this);
+            button.setId(android.view.View.generateViewId());
+            button.setText(step == 0 ? "Maps default" : (step > 0 ? "+" : "") + step + (step > 0 ? "  Zoom in" : "  Zoom out"));
+            choices.addView(button);
+            button.setChecked(step == selected);
+            button.setOnClickListener(v -> CarSettings.preferences(this).edit().putInt(CarSettings.ZOOM, value).apply());
+        }
+        body.addView(choices);
     }
 
     private void toggle(LinearLayout body, String key, String title, String summary) {

@@ -65,14 +65,14 @@ manifest = "\r\n".join((
     "Manifest-Version: 1.0",
     "Name: Maps Android Auto add-on",
     "Description: Optional Android Auto navigation for Google Maps",
-    "Version: 0.2.7",
+    "Version: 0.2.9",
     f"Timestamp: {int(time.time() * 1000)}",
     "License: GPLv3",
     "Patcher-Version: 2.0.0",
     "",
     "",
 ))
-bundle = Path("dist/maps-android-auto-addon-0.2.7.mpp")
+bundle = Path("dist/maps-android-auto-addon-0.2.9.mpp")
 with ZipFile(bundle, "w", ZIP_DEFLATED) as archive:
     archive.writestr("META-INF/MANIFEST.MF", manifest)
     classes = build / "patch-java"

@@ -42,7 +42,7 @@ private val settingsActivity = resourcePatch {
 val androidAutoOptionsPatch = bytecodePatch(
     name = "Android Auto options",
     description = "Adds an Android Auto page to Customization with live switches for satellite view, " +
-        "restoring satellite at startup and keeping your navatar in the car. " +
+        "restoring satellite at startup, keeping your navatar and setting initial navigation zoom. " +
         "Enable bearinmindcat's Customization screen patch to access the switches.",
     default = false,
 ) {

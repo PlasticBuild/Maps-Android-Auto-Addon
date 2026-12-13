@@ -12,6 +12,10 @@ public final class CarSettings {
     static final String SATELLITE = "satellite";
     static final String RESTORE = "restoreSatellite";
     static final String NAVATAR = "keepNavatar";
+    static final String ZOOM = "startingNavigationZoom";
+    static int zoom(Context context) {
+        return Math.max(-4, Math.min(4, preferences(context).getInt(ZOOM, 2)));
+    }
     private static volatile Application application;
 
     private CarSettings() {}

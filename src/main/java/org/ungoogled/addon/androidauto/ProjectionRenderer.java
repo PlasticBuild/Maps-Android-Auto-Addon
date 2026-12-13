@@ -83,6 +83,8 @@ public final class ProjectionRenderer {
     static final long OCCUPIED_INTERVAL_MS = 50;
     private final Runnable reportOccupied = this::reportOccupiedNow;
     private final android.view.ViewTreeObserver.OnPreDrawListener occupiedDraw = () -> {
+        CarZoom.suppressDuplicates(occupiedRoot);
+        if (occupiedListener == null && previewListener == null) return true;
         if (!occupiedPending) { occupiedPending = true; main.postDelayed(reportOccupied, OCCUPIED_INTERVAL_MS); }
         return true;
     };
@@ -152,9 +154,37 @@ public final class ProjectionRenderer {
     void performContentAction(NativeCarContent.Action action)throws Exception{
         content.invoke(action,contentQuery);
     }
+    private int zoomRemaining;
+    private long zoomDeadline;
+    private final Runnable zoomTask = this::stepZoom;
+
+    private void cancelZoom() {
+        main.removeCallbacks(zoomTask);
+        zoomRemaining = 0;
+    }
+
+    private void stepZoom() {
+        if (!hostedNavigation || closed || failed || zoomRemaining == 0 ||
+                android.os.SystemClock.uptimeMillis() >= zoomDeadline) return;
+        try {
+            if (surface != null && surface.isValid() && CarZoom.press(decor(), zoomRemaining)) {
+                zoomRemaining -= Integer.signum(zoomRemaining);
+                if (zoomRemaining != 0 && hostedNavigation) main.postDelayed(zoomTask, 450);
+            } else main.postDelayed(zoomTask, 200);
+        } catch (Exception error) {
+            android.util.Log.w("MapsNativeCar", "Starting zoom unavailable", error);
+        }
+    }
+
     void hostedNavigation(boolean active){
         if(hostedNavigation==active)return;
         hostedNavigation=active;
+        cancelZoom();
+        if (active) {
+            zoomRemaining = CarSettings.zoom(service);
+            zoomDeadline = android.os.SystemClock.uptimeMillis() + 8000;
+            if (zoomRemaining != 0) main.postDelayed(zoomTask, 900);
+        }
         // Guidance running means the route preview is gone, even before the next frame says so.
         reportRoutePreview();
     }
@@ -178,6 +208,7 @@ public final class ProjectionRenderer {
     public void close() {
         if (closed) return;
         closed = true;
+        cancelZoom();
         LocalCarUiSession.detach(this);
         content.close(this);
         main.removeCallbacks(bindTimeout);
@@ -284,7 +315,7 @@ public final class ProjectionRenderer {
         } catch (Exception error) { fail(error); return false; }
     }
     private void watchOccupied() throws Exception {
-        View root = occupiedListener == null && previewListener == null ? null : decor();
+        View root = decor();
         if (root == occupiedRoot) return;
         if (occupiedRoot != null) occupiedRoot.getViewTreeObserver().removeOnPreDrawListener(occupiedDraw);
         occupiedRoot = root;
@@ -374,6 +405,7 @@ public final class ProjectionRenderer {
     /** Ends a drag the host stopped feeding (for example on leaving pan mode). */
     public void endGesture() { guard(this::finishTouch); }
     public void back() {
+        cancelZoom();
         guard(() -> {
             finishTouch();
             View view = decor();
@@ -384,6 +416,7 @@ public final class ProjectionRenderer {
         });
     }
     public void click(float x, float y) {
+        cancelZoom();
         guard(() -> {
             finishTouch();
             downTime = SystemClock.uptimeMillis();
@@ -402,6 +435,7 @@ public final class ProjectionRenderer {
         hostStartX = x; hostStartY = y; hostStartAt = SystemClock.uptimeMillis();
     }
     public void scroll(float distanceX, float distanceY) {
+        cancelZoom();
         guard(() -> {
             if (downTime == 0) {
                 downTime = SystemClock.uptimeMillis();
@@ -459,10 +493,12 @@ public final class ProjectionRenderer {
         return view.canScrollVertically(1) || view.canScrollVertically(-1);
     }
     public void fling(float velocityX, float velocityY) {
+        cancelZoom();
         scroll(-velocityX / 15f, -velocityY / 15f);
         guard(this::finishTouch);
     }
     public void scale(float focusX, float focusY, float factor) {
+        cancelZoom();
         guard(() -> {
             if (!Float.isFinite(factor) || factor <= 0) return;
             finishTouch();
