@@ -13,8 +13,17 @@ public final class CarSettings {
     static final String RESTORE = "restoreSatellite";
     static final String NAVATAR = "keepNavatar";
     static final String ZOOM = "startingNavigationZoom";
-    static int zoom(Context context) {
-        return Math.max(-4, Math.min(4, preferences(context).getInt(ZOOM, 2)));
+    static final int[] SCALES={50,75,100,110,125,150,175,200,250,300,400};
+    static int index(Context c){
+        int old=preferences(c).getInt(ZOOM,2);
+        int percent=preferences(c).getInt("dynamicZoomPercent",old<0?50:old==0?100:old==1?200:400);
+        for(int i=0;i<SCALES.length;i++)if(SCALES[i]==percent)return i;
+        return 2;
+    }
+    static float levels(Context c){return (float)(Math.log(SCALES[index(c)]/100.0)/Math.log(2.0));}
+    static void save(Context c,int index){
+        preferences(c).edit().putInt("dynamicZoomPercent",SCALES[index]).apply();
+        DynamicZoom.offset=levels(c);
     }
     private static volatile Application application;
 

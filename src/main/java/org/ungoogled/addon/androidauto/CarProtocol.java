@@ -289,4 +289,34 @@ final class CarProtocol {
             Log.w("MapsNativeCar", "Car host callback disconnected", failure);
         }
     }
+
+    private static Bundle shortcut(int i,IBinder callback){
+        Bundle a=object("androidx.car.app.model.Action");
+        field(a,"mType",primitive(1));field(a,"mIsEnabled",primitive(true));
+        field(a,"mIcon",icon(CarPanels.icon(i)));
+        field(a,"mOnClickDelegate",click(callback));
+        return a;
+    }
+    static void shortcuts(Bundle wrapper,IBinder parking,IBinder more){
+        Bundle strip=object("androidx.car.app.model.ActionStrip");
+        field(strip,"mActions",list(java.util.Arrays.asList(shortcut(0,parking),shortcut(7,more))));
+        field(member(wrapper,"mTemplate"),"mActionStrip",strip);
+    }
+    static Bundle category(int i,String name,IBinder callback){
+        Bundle item=object("androidx.car.app.model.GridItem");
+        field(item,"mTitle",text(name));field(item,"mImage",icon(CarPanels.icon(i)));
+        field(item,"mImageType",primitive(1));field(item,"mOnClickDelegate",click(callback));
+        return item;
+    }
+    static Bundle grid(List<Bundle> items){
+        Bundle g=object("androidx.car.app.model.GridTemplate");
+        Bundle back=object("androidx.car.app.model.Action");
+        field(back,"mType",primitive(65539));field(back,"mIsEnabled",primitive(true));
+        field(g,"mHeaderAction",back);field(g,"mTitle",text("Categories"));
+        field(g,"mItemSize",primitive(1));field(g,"mItemImageShape",primitive(1));
+        field(g,"mActions",emptyList());
+        Bundle rows=object("androidx.car.app.model.ItemList");
+        field(rows,"mItems",list(items));field(g,"mSingleList",rows);
+        return wrap(g,"maps-categories");
+    }
 }

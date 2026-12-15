@@ -197,6 +197,39 @@ private val nativeNavigationAdapter = bytecodePatch {
             if (classDefBy(type).fields.none { it.name == name && it.type == fieldType })
                 throw PatchException("Maps' native car field changed: $type->$name")
         }
+        // Only the car factory creates the controller we register. Read the animation's
+        // output, never its target or its override, to avoid feeding zoom back into Maps.
+        val zoom = "Lorg/ungoogled/addon/androidauto/DynamicZoom;"
+        fun MutableMethod.site(ref:String) = implementation!!.instructions.withIndex().single {
+            (it.value as? ReferenceInstruction)?.reference?.toString()==ref
+        }.index
+        val factory=mutableClassDefBy("Lrmv;").methods.single{it.name=="<init>"}
+        val carSite=factory.site("Lrmv;->b:Lbmlx;")
+        check((factory.implementation!!.instructions[carSite] as OneRegisterInstruction).registerA==4)
+        factory.addInstructions(carSite+1,"invoke-static {v4}, $zoom->car(Ljava/lang/Object;)V")
+        val mode=mutableClassDefBy("Lbmly;").methods.single{it.name=="l" && it.parameterTypes.firstOrNull()=="Lbmml;"}
+        val bind=mode.site("Lbmme;")
+        check((mode.implementation!!.instructions[bind] as OneRegisterInstruction).registerA==2)
+        mode.addInstructions(bind+1,"invoke-static {v0, v2}, $zoom->bind(Ljava/lang/Object;Ljava/lang/Object;)V")
+        mode.addInstructions(0,"invoke-static/range {p0 .. p1}, $zoom->mode(Ljava/lang/Object;Ljava/lang/Object;)V")
+        requireField("Lbmme;","x","Lbmmb;")
+        val overrides=mutableClassDefBy("Lbmme;").methods.single{it.name=="s" && it.parameterTypes.size==3}
+        overrides.addInstructions(0,"invoke-static/range {p0 .. p1}, $zoom->manual(Ljava/lang/Object;Ljava/lang/Object;)V")
+        val read=mutableClassDefBy("Lbmmb;").methods.single{it.name=="d" && it.parameterTypes.firstOrNull()=="Lbkco;"}
+        check(read.implementation!!.registerCount==3 && read.site("Lbkcq;->e(Lbkco;)Ljava/lang/Object;")==8)
+        // Keep p0 (v1) intact until the value has been read. v0 is dead after the presence test.
+        listOf(
+            "iget-object v0, v1, Lbmmb;->d:Lj$/util/Optional;",
+            "invoke-virtual {v0}, Lj$/util/Optional;->get()Ljava/lang/Object;",
+            "move-result-object v0",
+            "check-cast v0, Lbkcq;",
+            "invoke-virtual {v0, v2}, Lbkcq;->e(Lbkco;)Ljava/lang/Object;",
+            "move-result-object v0"
+        ).forEachIndexed { i, line -> read.replaceInstruction(4+i,line) }
+        read.addInstructions(10,"""
+            invoke-static {v1, v2, v0}, $zoom->adjust(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v1
+        """)
         // These six SDK policy lookups are the complete resource cohort used by
         // the native facade. Own them locally instead of resolving foreign AA
         // resources (or adding unrelated resource-table entries to Maps).

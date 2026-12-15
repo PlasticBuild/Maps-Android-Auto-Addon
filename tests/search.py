@@ -26,19 +26,27 @@ class Search {
     void close(){}
  }
  static class NativeCarContent {
+    boolean visible;
+    boolean showingShortcuts(){return visible;}
+    void clearShortcuts(){visible=false;}
     static class Page { List<Row> rows=new ArrayList<>(); }
     static class Row { String title; List<String> texts; Action action; }
     static class Action { boolean enabled; }
     Page content(String q){Page p=new Page(); Row r=new Row(); r.title=q.isEmpty()?"Recent":"Result";p.rows.add(r);return p;}
     void performContentAction(Action a){}
  }
- static class Session { NativeKeyboard keyboard;boolean moreCategories;NativeCarContent renderer=new NativeCarContent(); }
+ static class Session { NativeKeyboard keyboard;boolean closed,categories;NativeCarContent renderer=new NativeCarContent(); }
  static class CarProtocol {
+    static Binder park,more;
+    static void shortcuts(Bundle w,Binder a,Binder b){park=a;more=b;}
+    static Bundle grid(List<Bundle> rows){return new Bundle("Grid",null,rows);}
+    static Bundle category(int i,String title,Binder b){return new Bundle(title,b,null);}
     static boolean basic(String s,int i,Parcel d,Parcel r){return false;}
     static Bundle contentRow(String t,List<String> lines,IBinder b,boolean e){return new Bundle(t,(Binder)b,null);}
     static Bundle searchTemplate(String q,String h,Binder b,List<Bundle> rows){return new Bundle(q,b,rows);}
     static void complete(IBinder b,Object o,Exception e){throw new AssertionError(e);}
  }
+ Session active;
  interface Action {void run() throws Exception;}
  void dispatch(Session s,IBinder b,boolean r,Action a)throws Exception{a.run();}
  void requireSession(Session s){}
@@ -49,26 +57,28 @@ class Search {
 ''' +block('    private void clearKeyboard','    private void invalidate')+block('    private Bundle searchTemplateOrMap','    private final class SurfaceBinder')+'''
  public static void main(String[] args)throws Exception{
     Search service=new Search();Session s=new Session();
-    for(String name:List.of("Parking","Restaurants","Hotels","Gas stations","Coffee","EV charging","Rest areas")){
+    service.active=s;
+    for(int i=0;i<TERMS.length;i++){
         NativeKeyboard k=s.keyboard=new NativeKeyboard();
         Bundle first=service.searchTemplateOrMap(s,k);
-        assert first.rows.get(4).label.equals("Recent");
-        Binder stale=first.rows.get(0).listener;
-        first.rows.get(3).listener.tap();stale.tap();assert k.count==0;
-        Bundle more=service.searchTemplateOrMap(s,k);
-        assert more.rows.size()==5;
-        more.rows.get(4).listener.tap();assert !s.moreCategories;
+        assert first.rows.size()==1 && first.rows.get(0).label.equals("Recent");
+        Binder stale=CarProtocol.park;
         Parcel p=new Parcel();p.q="test";first.listener.onTransact(2,p,null,0);
         stale.tap();assert k.count==0 && k.q.equals("test");
         Bundle typed=service.searchTemplateOrMap(s,k);
         assert typed.rows.size()==1 && typed.rows.get(0).label.equals("Result");
         p.q="";typed.listener.onTransact(2,p,null,0);
-        Bundle page=service.searchTemplateOrMap(s,k);
-        if(page.rows.stream().noneMatch(r->name.equals(r.label))){
-            page.rows.get(3).listener.tap();page=service.searchTemplateOrMap(s,k);
+        service.searchTemplateOrMap(s,k);
+        Binder pick=CarProtocol.park;
+        if(i!=0){
+            CarProtocol.more.tap();assert s.categories;
+            stale.tap();assert k.count==0;
+            Bundle grid=service.searchTemplateOrMap(s,k);
+            assert grid.rows.size()==7;
+            pick=grid.rows.get(i).listener;
         }
-        Binder pick=page.rows.stream().filter(r->name.equals(r.label)).findFirst().get().listener;
-        pick.tap();pick.tap();assert k.count==1 && name.equals(k.sent) && s.keyboard==null;
+        pick.tap();pick.tap();
+        assert k.count==1 && TERMS[i].equals(k.sent) && s.keyboard==null;
         s.keyboard=new NativeKeyboard();pick.tap();assert s.keyboard.count==0;
     }
     System.out.println("All seven categories, recents, typing, clearing and stale taps passed");

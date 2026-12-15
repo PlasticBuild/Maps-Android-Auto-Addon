@@ -69,7 +69,7 @@ public final class NativeCarService extends Service {
         IBinder.DeathRecipient death;
         Throwable failure;
         volatile NativeKeyboard keyboard;
-        boolean moreCategories;
+        boolean categories;
         Session(int uid, Binding binding) { this.uid = uid; this.binding = binding; this.generation = binding.generation; }
     }
 
@@ -208,7 +208,7 @@ public final class NativeCarService extends Service {
     private void clearKeyboard(Session session) {
         if (session.keyboard != null) session.keyboard.close();
         session.keyboard = null;
-        session.moreCategories = false;
+        session.categories=false;
     }
 
     private void invalidate(Session session) {
@@ -221,7 +221,8 @@ public final class NativeCarService extends Service {
         if (active != session || session.closed || session.failure != null) return;
         try {
             clearKeyboard(session);
-            session.keyboard = new NativeKeyboard(input, editor, session.renderer.focusedSearchEditor());
+            NativeKeyboard current = new NativeKeyboard(input, editor, session.renderer.focusedSearchEditor());
+            session.keyboard = current;
             invalidate(session);
         } catch (Exception error) { recoverSearch(session, error); }
     }
@@ -561,6 +562,7 @@ public final class NativeCarService extends Service {
                         }
                     });
                 } else if (code == 3) dispatch(session, callback, true, () -> {
+                    if(session.categories){session.categories=false;invalidate(session);return;}
                     // Back closes the host keyboard (and Maps' editor with it), otherwise it walks
                     // Maps' own back stack. Maps draws every panel, so the host has none to close.
                     clearKeyboard(session); session.renderer.back();
@@ -605,16 +607,17 @@ public final class NativeCarService extends Service {
         try {
             String query = input.text();
             NativeCarContent.Page page = session.renderer.content(query);
-            List<Bundle> rows = new ArrayList<>();
-            if (query.trim().isEmpty()) {
-                boolean more = session.moreCategories;
-                for (String category : more ? EXTRA_CATEGORIES : QUICK_CATEGORIES)
-                    rows.add(shortcutRow(session, input, more, category, category));
-                rows.add(shortcutRow(session, input, more,
-                        more ? "Back to shortcuts" : "More categories", null));
-            } else session.moreCategories = false;
-            if (page != null && !session.moreCategories) rows.addAll(contentRows(session, page));
-            return CarProtocol.searchTemplate(query, input.hint(), new SearchBinder(session, input), rows);
+            if(!query.trim().isEmpty())session.categories=false;
+            if(session.categories){
+                List<Bundle> items=new ArrayList<>();
+                for(int i=0;i<TERMS.length;i++)items.add(CarProtocol.category(i,TERMS[i],new CategoryBinder(session,input,i,true)));
+                return CarProtocol.grid(items);
+            }
+            Bundle result=CarProtocol.searchTemplate(query,input.hint(),new SearchBinder(session,input),
+                    page==null?java.util.Collections.emptyList():contentRows(session,page));
+            if(query.trim().isEmpty())CarProtocol.shortcuts(result,new CategoryBinder(session,input,0,false),
+                    new CategoryBinder(session,input,-1,false));
+            return result;
         } catch (Exception error) {
             recoverSearch(session, error);
             return nativeTemplate(session);
@@ -627,34 +630,27 @@ public final class NativeCarService extends Service {
         return rows;
     }
 
-    private static final String[] QUICK_CATEGORIES = {"Parking", "Restaurants", "Hotels"};
-    private static final String[] EXTRA_CATEGORIES = {"Gas stations", "Coffee", "EV charging", "Rest areas"};
-
-    // Only the host's empty SearchTemplate offers these actions. A late tap must
-    // never replace a typed query or act on a newly opened editor.
-    private Bundle shortcutRow(Session session, NativeKeyboard input, boolean more, String title, String query) {
-        Binder listener = new Binder() {
-            @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) {
-                if (CarProtocol.basic("androidx.car.app.model.IOnClickListener", code, data, reply)) return true;
-                if (code != 2) return false;
-                IBinder callback = data.readStrongBinder();
-                try {
-                    requireSession(session);
-                    dispatch(session, callback, true, () -> {
-                        if (session.keyboard != input || session.moreCategories != more) return;
-                        try {
-                            if (!input.text().trim().isEmpty()) return;
-                            if (query == null) {
-                                session.moreCategories = !more;
-                                invalidate(session);
-                            } else submitSearch(session, input, query);
-                        } catch (Exception error) { recoverSearch(session, error); }
-                    });
-                } catch (Exception error) { CarProtocol.complete(callback, null, error); }
-                return true;
-            }
-        };
-        return CarProtocol.contentRow(title, java.util.Collections.emptyList(), listener, true);
+    static final String[] TERMS={"Parking","Restaurants","Hotels","Gas stations","Coffee","EV charging","Rest areas"};
+    private final class CategoryBinder extends Binder {
+        final Session session;final NativeKeyboard input;final int index;final boolean grid;
+        CategoryBinder(Session s,NativeKeyboard k,int i,boolean g){session=s;input=k;index=i;grid=g;}
+        @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags){
+            if(CarProtocol.basic("androidx.car.app.model.IOnClickListener",code,data,reply))return true;
+            if(code!=2)return false;
+            IBinder callback=data.readStrongBinder();
+            try{
+                requireSession(session);
+                dispatch(session,callback,true,()->{
+                    if(session.keyboard!=input||session.categories!=grid)return;
+                    try{
+                        if(!input.text().trim().isEmpty())return;
+                        if(index<0){session.categories=true;invalidate(session);}
+                        else submitSearch(session,input,TERMS[index]);
+                    }catch(Exception error){recoverSearch(session,error);}
+                });
+            }catch(Exception error){CarProtocol.complete(callback,null,error);}
+            return true;
+        }
     }
 
     private void submitSearch(Session session, NativeKeyboard input, String query) throws RemoteException {
@@ -692,7 +688,6 @@ public final class NativeCarService extends Service {
                             boolean empty = input.text().trim().isEmpty();
                             input.replace(query);
                             boolean nowEmpty = query == null || query.trim().isEmpty();
-                            if (!nowEmpty) session.moreCategories = false;
                             if (empty != nowEmpty) invalidate(session);
                         } else submitSearch(session, input, query);
                     } catch (Exception error) {

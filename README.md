@@ -1,13 +1,13 @@
 # Maps Android Auto add-on
 
-[Download v0.2.9 for Morphe](dist/maps-android-auto-addon-0.2.9.mpp?raw=true) · Android Auto search shortcuts and adjustable starting zoom. Tested with Morphe and simulated controls. In-car verification is pending.
+[Download v0.2.11 for Morphe](dist/maps-android-auto-addon-0.2.11.mpp?raw=true) · Dynamic zoom, native settings and search with recent destinations. In-car verification is pending.
 
 This separate Morphe source targets Google Maps 26.44.06.1006895251.
 Select the add-on and your bearinmindcat patches in the same Expert mode run.
 
 - **Hide Google Maps corner logo** hides the map wordmark on the phone and in Android Auto. Enable it in Morphe before patching.
 - **Hide on-map copyright line** hides the text credit along the map edge. This is a separate option in Morphe.
-- **Android Auto options** adds three live switches and a starting zoom selector under **Customization →
+- **Android Auto options** adds three live switches and a dynamic zoom selector under **Customization →
   Android Auto**. Keep bearinmindcat's **Customization screen** patch enabled.
   Maps still reads its own saved settings. A startup setting takes effect the
   next time Maps creates the car view.
@@ -44,19 +44,23 @@ ECJ 3.43.0, and R8/D8 8.13.17. The build needs Java 21 and Python 3. The
 output is in `dist/`. Building requires no bearinmindcat source or bundle.
 See NOTICE for the adapter's source and attribution.
 
-## 0.2.8 car zoom
+## 0.2.11 Android Auto
 
-Enable both Android Auto patches. Under Customization → Android Auto → Starting navigation zoom,
-choose Maps default or up to four zoom steps in either direction. The initial selection is +2.
-On entering guidance, the adapter presses Maps' native car buttons once per step.
-Manual interaction cancels pending steps. Reset uses Maps' normal behavior for the rest of the trip.
-The adapter hides the extra reset and zoom trio from bearinmindcat 2.10.4 in the car window,
-including after arrival. The phone preference remains independent.
+Search opens the host keyboard and recent destinations directly. The empty field
+offers Parking and More in the two host action slots. More opens a category grid.
+Back returns to search. The host chooses action placement and keyboard visibility.
 
-## 0.2.9 Android Auto search
+The gear opens Maps settings directly. On supported layouts a Dynamic zoom row
+appears when the settings list and localized title are visible. Use minus and plus
+to adjust the scale or tap the percentage for 100%. The same control is available
+on the phone under Customization → Android Auto.
 
-Open Search with an empty field for Parking, Restaurants and Hotels above recent destinations.
-More categories shows Gas stations, Coffee, EV charging and Rest areas. Use Back to shortcuts
-to return. Typing switches to Maps results. Selecting a category submits its English name
-to Maps using the same editor as a typed search. It does not select a destination or start guidance.
-These shortcuts are part of Native navigation for any Android Auto host.
+During projected guidance the add-on offsets the car's animated following zoom by
+log2(scale), clamped to Maps levels 3–21. It never clicks a zoom button. At 100%
+there is no offset. The previous +2 preference maps to 400%. Old values outside
+the new 50–400% range are capped. Try 125% or 150% for a smaller change.
+The native manual override takes precedence until reset.
+
+Test build. Verify search, gear layout, manual reset and road-to-turn transitions on
+a real host. Run python tests/search.py ECJ_JAR and python tests/zoom.py ECJ_JAR
+for simulated search callbacks and camera output checks.

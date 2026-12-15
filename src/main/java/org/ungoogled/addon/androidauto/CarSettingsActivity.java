@@ -33,19 +33,19 @@ public final class CarSettingsActivity extends Activity {
         toggle(body, CarSettings.NAVATAR, "Keep your navatar in the car",
             "Keep the vehicle avatar you already use in Maps.");
         TextView label = new TextView(this);
-        label.setText("Starting navigation zoom");
+        label.setText("Dynamic navigation zoom");
         label.setTextSize(17);
         body.addView(label);
         android.widget.RadioGroup choices = new android.widget.RadioGroup(this);
-        int selected = CarSettings.zoom(this);
-        for (int step = -4; step <= 4; step++) {
+        int selected = CarSettings.index(this);
+        for (int step = 0; step < CarSettings.SCALES.length; step++) {
             final int value = step;
             android.widget.RadioButton button = new android.widget.RadioButton(this);
             button.setId(android.view.View.generateViewId());
-            button.setText(step == 0 ? "Maps default" : (step > 0 ? "+" : "") + step + (step > 0 ? "  Zoom in" : "  Zoom out"));
+            button.setText(CarSettings.SCALES[step]+"%"+(step==2?"  Maps default":""));
             choices.addView(button);
             button.setChecked(step == selected);
-            button.setOnClickListener(v -> CarSettings.preferences(this).edit().putInt(CarSettings.ZOOM, value).apply());
+            button.setOnClickListener(v -> CarSettings.save(this,value));
         }
         body.addView(choices);
     }

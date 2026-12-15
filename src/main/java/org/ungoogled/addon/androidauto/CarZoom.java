@@ -27,14 +27,4 @@ final class CarZoom {
         }
     }
 
-    // Maps 26.44, rfh. The bigger *_touch_target views only delegate to these buttons.
-    static boolean press(View root, int direction) {
-        if (root == null || !root.isAttachedToWindow()) return false;
-        View key = root.findViewById(direction > 0 ? 0x7f0b05ef : 0x7f0b05f1);
-        if (key == null || !key.isShown() || !key.isEnabled() || !key.hasOnClickListeners()
-                || key.getWidth() <= 0 || key.getHeight() <= 0) return false;
-        for (View v = key; v != null; v = v.getParent() instanceof View ? (View)v.getParent() : null)
-            if (v.getAlpha() <= 0f) return false;
-        return key.performClick();
-    }
 }
