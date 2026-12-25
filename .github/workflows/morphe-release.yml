@@ -1,0 +1,25 @@
+name: Publish Morphe bundle
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/morphe-release.yml', 'dist/*.mpp']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish verified combined patch bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          file=dist/maps-android-auto-addon-0.2.12.mpp
+          echo "5cffcde3a42f4bb9747a11ab4e5c68278ccad2abefc8044c899166a816bbdacc  $file" | sha256sum -c -
+          if gh release view v0.2.12 >/dev/null 2>&1; then exit 0; fi
+          gh release create v0.2.12 "$file" --target "$GITHUB_SHA" --title "Maps and Yahoo Mail 0.2.12" --notes "Adds seven patches for Yahoo Mail 26.49.3 (standalone build 2005680), including inbox ad slots, gift guides and the Y+ header. All seven applied with Morphe Desktop. Signed-in device testing pending. Maps source unchanged."
