@@ -136,6 +136,16 @@ class YahooInboxCheck {
                                 check(call(c,i).getName().equals("add"), "Lost plan, Settings or Notifications");
                         }
                         case "classic" -> {
+                            // Both sidebar builds pass showGiftGuidesBanner as p11 (v5 + 11).
+                            check(call(c,155).getDefiningClass().equals(PREFIX + "wishlist/giftguides/t;") &&
+                                call(c,155).getReturnType().equals("Z") && c.get(156).getOpcode()==CONST_16 &&
+                                reg(c,156)==16 && ((NarrowLiteralInstruction)c.get(156)).getNarrowLiteral()==0,
+                                "Sidebar holiday guide still enabled");
+                            check(c.get(157).getOpcode()==MOVE_OBJECT_FROM16 &&
+                                call(c,158).getReturnType().equals("Ljava/util/Map;") &&
+                                call(c,248).getDefiningClass().equals(PREFIX + "sidebarcompose/uimodel/SidebarComposableUiModel$a;") &&
+                                ((RegisterRangeInstruction)c.get(248)).getStartRegister()==5,
+                                "Unexpected sidebar properties");
                             for (int i : new int[]{301,417})
                                 check(c.get(i).getOpcode()==NOP, "Classic Upgrade still inserted");
                             for (int i : new int[]{split ? 292 : 296,412})

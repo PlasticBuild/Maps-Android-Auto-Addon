@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.16'
-          SHA256: '2e49151fc5f869a41bdc9f9c3dbc86b06a676089017f8c7f2bafcf4eea96c912'
-          NOTES: 'Yahoo Mail adds Emails to Myself, local domain blocking and reply reminders. Maps adds Inspect native incident alerts, an optional in-memory diagnostic for phone and Android Auto. It does not restore missing reports or change privacy settings. Repatch the original app to use new options. Device testing pending.'
+          VERSION: '0.2.17'
+          SHA256: '8e7f3acf9686dc36a6d69a69234989f6914bb40edc61df8865457d32ef0cc1b5'
+          NOTES: 'Hide gift guide banner now removes the Yahoo holiday gift guides card in the sidebar as well as the inbox banner. Wishlists and Storage remain available. Refresh the source and repatch Yahoo Mail 26.49.3 with only Maps and Yahoo Mail selected. All 14 Yahoo patches and bytecode checks passed on builds 2005680 and 2005690. Signed-in testing pending. Stable Maps patches unchanged.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

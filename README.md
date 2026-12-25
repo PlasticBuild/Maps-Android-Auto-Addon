@@ -1,10 +1,12 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.16](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.16/maps-android-auto-addon-0.2.16.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
+[Download 0.2.17](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.17/maps-android-auto-addon-0.2.17.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
 
 ## Yahoo Mail 26.49.3
 
-Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.16**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. If you have a saved selection, enable the three new patches below, then repatch and install. Keep the same signing key to retain local data.
+Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.17**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. Check **Hide gift guide banner** in your saved selection, then repatch and install. This hides both the large inbox banner and the green holiday gift guide below Wishlists and Storage in the sidebar. Keep the same signing key to retain local data.
+
+If you see 19 patches or a **Hide rating prompts** failure, long-press Yahoo Mail in **Apps**, open **Patch sources** and leave only **Maps and Yahoo Mail** selected for this app. Its 14 Yahoo patches include the four JoFSlash patches.
 
 ### Mail tools
 

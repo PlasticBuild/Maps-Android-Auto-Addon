@@ -110,7 +110,7 @@ val yahooPlusPatch = bytecodePatch(
 
 val yahooBannerPatch = bytecodePatch(
     name = "Hide gift guide banner",
-    description = "Skip the gift guide insertion in the inbox.", default = true
+    description = "Hide promotional gift guides in the inbox and sidebar. Keep Wishlists available.", default = true
 ) {
     category("Ads")
     compatibleWith(COMPATIBILITY_YAHOO_MAIL)
@@ -127,7 +127,27 @@ val yahooBannerPatch = bytecodePatch(
                     skip == Opcode.GOTO_16 || skip == Opcode.GOTO_32) && code.produces(i - 1, item, reg)
             }
         }.single()
+        // The sidebar has its own showGiftGuidesBanner flag. Override only this
+        // result so the sidebar omits the entire row, including its spacing.
+        // The shared gift guide selector and the Wishlists shortcut stay intact.
+        val sidebar = findSites("sidebarcompose/uimodel/SidebarComposableUiModel;",
+            "sidebar gift guide", 1) { m ->
+            if (m.name != "getPropsFromState" || m.parameterTypes.size != 2)
+                return@findSites emptyList()
+            val code = m.implementation?.instructions?.toList() ?: return@findSites emptyList()
+            code.indices.filter { i ->
+                if (i == 0 || code[i].opcode != Opcode.MOVE_RESULT ||
+                    code[i - 1].opcode != Opcode.INVOKE_STATIC) return@filter false
+                val call = code[i - 1].ref() as? MethodReference ?: return@filter false
+                call.definingClass.startsWith(MODULES + "wishlist/giftguides/") &&
+                    call.returnType == "Z" && call.parameterTypes.size == 2 &&
+                    call.parameterTypes[0].toString() == FLUX + "state/m;" &&
+                    call.parameterTypes[1].toString() == m.parameterTypes[1].toString()
+            }
+        }.single()
+        val flag = sidebar.method.implementation!!.instructions[sidebar.index].register()!!
         site.method.replaceInstruction(site.index, "nop")
+        sidebar.method.replaceInstruction(sidebar.index, "const/16 v$flag, 0x0")
     }
 }
 
