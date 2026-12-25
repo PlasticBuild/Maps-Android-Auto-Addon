@@ -1,12 +1,12 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.12](dist/maps-android-auto-addon-0.2.12.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
+[Download 0.2.13](dist/maps-android-auto-addon-0.2.13.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
 
 ## Yahoo Mail 26.49.3
 
-Use the standalone APK (build 2005680). Select this bundle alone for Yahoo Mail. All seven patches are enabled by default. Three target the inbox gift guide, sponsored inbox rows and Y+ toolbar offer. Four come from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 and cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
+Supported build codes are 2005680 (standalone) and 2005690 (split). If Morphe reports a Y+ lookup failure on 0.2.12, refresh this source, confirm 0.2.13 or later, and patch the original package again. Select this bundle alone for Yahoo Mail. All seven patches are enabled by default. Three target the inbox gift guide, sponsored inbox rows and Y+ toolbar offer. Four come from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 and cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
 
-Morphe Desktop 2.8.0 applied all seven. The rebuilt APK signature and three bytecode changes were verified. Signed-in inbox behavior and Maps on a real host still need testing. A different signing key can require uninstalling the previous app, which removes local data.
+The Morphe Manager 2.12.0 patching host (patcher 2.9.1, Linux JVM) applied all seven to both builds, including a full XAPK merge. The [bytecode checks](tests/YahooInboxCheck.java) verify both Y+ insertions, other toolbar actions, the gift guide and the sponsored row selector. Use a package with an ABI supported by your device. Signed-in inbox behavior and Maps on a real host still need testing. A different signing key can require uninstalling the previous app, which removes local data.
 
 Build the combined bundle with Python 3 and curl using `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR`. Tested with Java 21, Kotlin 2.4.0, Android 14 framework, ECJ 3.40 and R8 8.7.18. The original build.sh builds Maps alone.
 
