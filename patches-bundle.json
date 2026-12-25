@@ -1,7 +1,7 @@
 {
   "created_at": "2026-12-25T08:10:35",
   "description": "Maps adds Bottom search bar and shortcuts as the seventh option in Maps and Yahoo Mail. In Expert mode, turn off Selected patches only, enable the option, and repatch Maps 26.44.06.1006895251. Keep the Customization screen patch for a live toggle. Search and results return to the top. Android Auto and all 14 Yahoo patches are unchanged. Physical phone testing is pending.",
-  "download_url": "https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp",
+  "download_url": "https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp",
   "signature_download_url": "",
   "version": "0.2.18"
 }

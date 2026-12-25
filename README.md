@@ -1,6 +1,6 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.18](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
+[Download 0.2.18](https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/PlasticBuild-Morphe-Patches) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/PlasticBuild-Morphe-Patches/main/patches-bundle.json)
 
 ## Phone search in Google Maps 26.44.06.1006895251
 
