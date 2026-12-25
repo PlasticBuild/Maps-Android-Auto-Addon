@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T07:38:57",
-  "description": "Yahoo Mail adds Emails to Myself, local domain blocking and reply reminders. Maps adds Inspect native incident alerts, an optional in-memory diagnostic for phone and Android Auto. It does not restore missing reports or change privacy settings. Repatch the original app to use new options. Device testing pending.",
-  "download_url": "https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.16/maps-android-auto-addon-0.2.16.mpp",
+  "created_at": "2026-12-25T08:01:47",
+  "description": "Hide gift guide banner now removes the Yahoo holiday gift guides card in the sidebar as well as the inbox banner. Wishlists and Storage remain available. Refresh the source and repatch Yahoo Mail 26.49.3 with only Maps and Yahoo Mail selected. All 14 Yahoo patches and bytecode checks passed on builds 2005680 and 2005690. Signed-in testing pending. Stable Maps patches unchanged.",
+  "download_url": "https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.17/maps-android-auto-addon-0.2.17.mpp",
   "signature_download_url": "",
-  "version": "0.2.16"
+  "version": "0.2.17"
 }
