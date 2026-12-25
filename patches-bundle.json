@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T08:25:49",
-  "description": "Fixes missing top controls, My Location and Directions with bottom search enabled on the phone. Refresh this source and repatch the original Maps 26.44.06.1006895251 with Bottom search bar and shortcuts selected. Android Auto and Yahoo Mail are unchanged. Layout simulations and Morphe patching passed. Physical phone testing is pending.",
-  "download_url": "https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.19/maps-android-auto-addon-0.2.19.mpp",
+  "created_at": "2026-12-25T08:41:32",
+  "description": "Stack Layers, compass, My Location and Directions on the lower right of the phone map. Customize the button stack and bottom search bar separately in Maps under Customization → UI. Refresh this source and repatch original Maps 26.44.06.1006895251 with Bottom search bar and shortcuts plus the companion Customization screen. Android Auto and Yahoo Mail are unchanged. Tested with Morphe and simulated layouts. Physical phone testing is pending.",
+  "download_url": "https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.20/maps-android-auto-addon-0.2.20.mpp",
   "signature_download_url": "",
-  "version": "0.2.19"
+  "version": "0.2.20"
 }
