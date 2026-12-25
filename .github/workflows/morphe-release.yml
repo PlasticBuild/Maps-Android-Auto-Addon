@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency: morphe-stable-release
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
@@ -16,10 +17,37 @@ jobs:
           persist-credentials: false
       - name: Publish verified combined patch bundle
         env:
+          # Bump these together with the tested MPP. Never expose an unverified download to Manager.
+          VERSION: '0.2.12'
+          SHA256: '5cffcde3a42f4bb9747a11ab4e5c68278ccad2abefc8044c899166a816bbdacc'
+          NOTES: 'Adds seven patches for Yahoo Mail 26.49.3 (standalone build 2005680), including inbox ad slots, gift guides and the Y+ header. All seven applied with Morphe Desktop. Signed-in device testing pending. Maps source unchanged.'
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          file=dist/maps-android-auto-addon-0.2.12.mpp
-          echo "5cffcde3a42f4bb9747a11ab4e5c68278ccad2abefc8044c899166a816bbdacc  $file" | sha256sum -c -
-          if gh release view v0.2.12 >/dev/null 2>&1; then exit 0; fi
-          gh release create v0.2.12 "$file" --target "$GITHUB_SHA" --title "Maps and Yahoo Mail 0.2.12" --notes "Adds seven patches for Yahoo Mail 26.49.3 (standalone build 2005680), including inbox ad slots, gift guides and the Y+ header. All seven applied with Morphe Desktop. Signed-in device testing pending. Maps source unchanged."
+          set -euo pipefail
+          name="maps-android-auto-addon-$VERSION.mpp"
+          file="dist/$name"
+          tag="v$VERSION"
+          echo "$SHA256  $file" | sha256sum -c -
+          test "$(unzip -p "$file" META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Version: //p')" = "$VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "$file" --target "$GITHUB_SHA" --title "Maps and Yahoo Mail $VERSION" --notes "$NOTES"
+          fi
+
+          # Only advertise a public stable release whose actual bytes match the tested file.
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
+          jq -e --arg tag "$tag" '.tag_name == $tag and (.draft or .prerelease | not)' release.json >/dev/null
+          url=$(jq -er --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded") | .browser_download_url' release.json)
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 --proto '=https' "$url" -o downloaded.mpp
+          cmp "$file" downloaded.mpp
+          jq --arg url "$url" '{
+            created_at: (.published_at | rtrimstr("Z")),
+            description: (.body // ""),
+            download_url: $url,
+            signature_download_url: "",
+            version: (.tag_name | ltrimstr("v"))
+          }' release.json > next.json
+          if cmp -s patches-bundle.json next.json; then exit 0; fi
+          test "$(git rev-parse HEAD)" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/patches-bundle.json" \
+            -f branch=main -f message="Update Morphe source to $tag" \
+            -f sha="$(git hash-object patches-bundle.json)" -f content="$(base64 -w0 next.json)" >/dev/null
