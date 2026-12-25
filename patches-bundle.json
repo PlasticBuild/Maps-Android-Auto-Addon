@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-25T06:44:39",
-  "description": "Adds seven patches for Yahoo Mail 26.49.3 (standalone build 2005680), including inbox ad slots, gift guides and the Y+ header. All seven applied with Morphe Desktop. Signed-in device testing pending. Maps source unchanged.",
-  "download_url": "https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.12/maps-android-auto-addon-0.2.12.mpp",
+  "created_at": "2026-12-25T06:58:27",
+  "description": "Fixes the Yahoo Plus header lookup error on Yahoo Mail 26.49.3 build 2005690. Supports both toolbar layouts and both gift guide insertion paths. All seven patches passed in the Manager 2.12.0 patching host on builds 2005680 and 2005690. Signed-in device testing pending. Maps patches unchanged.",
+  "download_url": "https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.13/maps-android-auto-addon-0.2.13.mpp",
   "signature_download_url": "",
-  "version": "0.2.12"
+  "version": "0.2.13"
 }
