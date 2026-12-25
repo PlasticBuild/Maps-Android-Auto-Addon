@@ -1,6 +1,11 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.21](https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.21/maps-android-auto-addon-0.2.21.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/PlasticBuild-Morphe-Patches) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/PlasticBuild-Morphe-Patches/main/patches-bundle.json)
+[Download 0.2.21](https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.21/maps-android-auto-addon-0.2.21.mpp) · [Add Maps and Yahoo Mail to Morphe](https://morphe.software/add-source?github=PlasticBuild/PlasticBuild-Morphe-Patches) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/PlasticBuild-Morphe-Patches/main/patches-bundle.json)
+
+> [!IMPORTANT]
+> **Using Android Auto with Google Maps?** We designed and tested this add-on alongside [bearinmindcat’s original Google Maps patches](https://github.com/bearinmindcat/morphe-patches). [Add bearinmindcat’s source to Morphe Manager](https://morphe.software/add-source?github=bearinmindcat/morphe-patches) and keep **Maps and Yahoo Mail** enabled too.
+>
+> In **Expert mode**, open the original Maps package and select patches from both sources in the same run. Include bearinmindcat’s **Customization screen** to access **Android Auto options** in Maps. Yahoo Mail users only need **Maps and Yahoo Mail**.
 
 ## Phone search in Google Maps 26.44.06.1006895251
 
@@ -66,7 +71,7 @@ This diagnostic adds no network requests, persistent storage or sign-in requirem
 ## Maps Android Auto add-on
 
 The Maps add-on targets Google Maps 26.44.06.1006895251.
-Select the add-on and your bearinmindcat patches in the same Expert mode run.
+[Add bearinmindcat’s patches to Morphe Manager](https://morphe.software/add-source?github=bearinmindcat/morphe-patches), then select your Maps patches from that source and this add-on together in one **Expert mode** run.
 
 - **Hide Google Maps corner logo** hides the map wordmark on the phone and in Android Auto. Enable it in Morphe before patching.
 - **Hide on-map copyright line** hides the text credit along the map edge. This is a separate option in Morphe.
