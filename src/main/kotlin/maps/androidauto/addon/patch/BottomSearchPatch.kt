@@ -1,6 +1,7 @@
 package maps.androidauto.addon.patch
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
@@ -15,7 +16,7 @@ private const val MAIN_LAYOUT = "Lcom/google/android/apps/gmm/base/layout/MainLa
 @Suppress("unused")
 val bottomSearchPatch = bytecodePatch(
     name = "Bottom search bar and shortcuts",
-    description = "Moves the phone's search bar and shortcuts together on the home map. " +
+    description = "Moves the phone's search bar and shortcuts below the map controls. " +
         "Search and results keep their normal layout. Toggle it in Customization if installed.",
     default = false,
 ) {
@@ -25,6 +26,30 @@ val bottomSearchPatch = bytecodePatch(
             ?: throw PatchException("Phone search extension missing")
     })
     execute {
+        // The map controls delegate unions the top and bottom edges of the header
+        // views. Legacy layouts also use the header bottom to position the compass.
+        // Keep the receiver and float result registers, substituting only these reads.
+        fun guardHeader(owner: String, signature: String, receiver: String, count: Int) {
+            val method = mutableClassDefBy(owner).methods.singleOrNull {
+                it.name + "(" + it.parameterTypes.joinToString("") + ")" + it.returnType == signature
+            } ?: throw PatchException("Maps control layout changed: $owner->$signature")
+            val instructions = method.implementation!!.instructions.toList()
+            val reads = instructions.mapIndexedNotNull { index, ins ->
+                val read = ins as? Instruction35c ?: return@mapIndexedNotNull null
+                if (read.opcode == Opcode.INVOKE_VIRTUAL && read.registerCount == 1 &&
+                    read.reference.toString() == "$receiver->getTranslationY()F" &&
+                    instructions.getOrNull(index + 1)?.opcode == Opcode.MOVE_RESULT
+                ) index to read.registerC else null
+            }
+            if (reads.size != count) throw PatchException("Unexpected Maps header measurement in $owner")
+            for ((index, register) in reads) {
+                method.replaceInstruction(index,
+                    "invoke-static {v$register}, $PHONE->nativeTranslationY(Landroid/view/View;)F")
+            }
+        }
+        guardHeader("Lobh;", "b(Landroid/view/View;)Landroid/graphics/Rect;", "Landroid/view/View;", 2)
+        guardHeader("Lnyq;", "c(Loba;Z)I", "Landroid/view/ViewGroup;", 1)
+
         // MainLayout.onCreateAnimations commits the incoming screen here. HomeFragment
         // builds the transition with itself as owner. Search, results and guidance do not.
         val transition = mutableClassDefBy("Lnej;").methods.singleOrNull {

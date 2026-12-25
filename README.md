@@ -1,20 +1,22 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.18](https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/PlasticBuild-Morphe-Patches) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/PlasticBuild-Morphe-Patches/main/patches-bundle.json)
+[Download 0.2.19](https://github.com/PlasticBuild/PlasticBuild-Morphe-Patches/releases/download/v0.2.19/maps-android-auto-addon-0.2.19.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/PlasticBuild-Morphe-Patches) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/PlasticBuild-Morphe-Patches/main/patches-bundle.json)
 
 ## Phone search in Google Maps 26.44.06.1006895251
 
-1. Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.18**. Keep bearinmindcat’s source enabled. If you tried the standalone Maps Bottom Search source or a local beta, disable that copy first.
+1. Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.19**. Keep bearinmindcat’s source enabled. If you tried the standalone Maps Bottom Search source or a local beta, disable that copy first.
 2. Reopen the original Maps APKM in Expert mode. The **Maps and Yahoo Mail** tab now has seven Maps patches. Turn off **Selected patches only** using the funnel if needed.
 3. Check **Bottom search bar and shortcuts** alongside your usual patches. Keep bearinmindcat’s **Customization screen** selected for a live switch. Repatch and install with your existing signing key.
 
 The option starts off in Morphe. Once patched, you can switch it on or off in Maps under **Customization → Bottom search bar and shortcuts**. The home map moves the search bar and scrollable shortcuts together. Search and results use the normal top layout. Back to the home map returns the controls to the bottom when space permits. An expanded sheet or a short window can leave them at the top.
 
-Android Auto and the Yahoo Mail sidebar fix are unchanged. The phone layout has been tested in a simulated view hierarchy. Physical phone testing is pending.
+**0.2.19 fixes missing map controls with bottom search enabled.** Maps now measures the original header when it lays out the top controls. The phone layout leaves room for My Location and Directions above the bottom search bar. When space is tight, search returns to the top. If you already use 0.2.18, refresh the same source and repatch the original Maps package. Android Auto and Yahoo Mail are unchanged.
+
+The layout tests simulate both versions of the phone controls, including taps, repeated layout passes, keyboard visibility and folding. The patch has also been applied to the Maps package with Morphe. Testing on a physical phone is pending.
 
 ## Yahoo Mail 26.49.3
 
-Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.18**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. Check **Hide gift guide banner** in your saved selection, then repatch and install. This hides both the large inbox banner and the green holiday gift guide below Wishlists and Storage in the sidebar. Keep the same signing key to retain local data.
+Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.19**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. Check **Hide gift guide banner** in your saved selection, then repatch and install. This hides both the large inbox banner and the green holiday gift guide below Wishlists and Storage in the sidebar. Keep the same signing key to retain local data.
 
 If you see 19 patches or a **Hide rating prompts** failure, long-press Yahoo Mail in **Apps**, open **Patch sources** and leave only **Maps and Yahoo Mail** selected for this app. Its 14 Yahoo patches include the four JoFSlash patches.
 

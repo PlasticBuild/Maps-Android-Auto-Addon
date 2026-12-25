@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.18'
-          SHA256: '4c76b55311231d215fdf3a9796db00fe34351b63e3e4b8e63b45ed6a22717840'
-          NOTES: 'Maps adds Bottom search bar and shortcuts as the seventh option in Maps and Yahoo Mail. In Expert mode, turn off Selected patches only, enable the option, and repatch Maps 26.44.06.1006895251. Keep the Customization screen patch for a live toggle. Search and results return to the top. Android Auto and all 14 Yahoo patches are unchanged. Physical phone testing is pending.'
+          VERSION: '0.2.19'
+          SHA256: '5c0d2af44ddba813f1dfd80ec35c4c47c2210ab17ea728135e3ba8ed3ed31e20'
+          NOTES: 'Fixes missing top controls, My Location and Directions with bottom search enabled on the phone. Refresh this source and repatch the original Maps 26.44.06.1006895251 with Bottom search bar and shortcuts selected. Android Auto and Yahoo Mail are unchanged. Layout simulations and Morphe patching passed. Physical phone testing is pending.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

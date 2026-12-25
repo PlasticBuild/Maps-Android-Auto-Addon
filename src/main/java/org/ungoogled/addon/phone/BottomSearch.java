@@ -19,6 +19,8 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnGlobalLayoutListener, View.OnAttachStateChangeListener,
         SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String KEY = "bottomSearch";
+    private static final int SEARCH = 0x7f0b0a2e;
+    private static final int SHORTCUTS = 0x7f0b0161;
     private static final WeakHashMap<ViewGroup, WeakReference<BottomSearch>> active = new WeakHashMap<>();
 
     private static SharedPreferences settings(Context context) {
@@ -67,10 +69,28 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         }
     }
 
+    // Both Maps control layouts read the header bounds on later passes. A translated
+    // search row is still a header to them, so reporting its on-screen Y would leave
+    // no space for controls. Only the header measurements use this accessor.
+    public static float nativeTranslationY(View view) {
+        int id = view.getId();
+        if (id == SEARCH || id == SHORTCUTS) {
+            WeakReference<BottomSearch> ref = active.get(view.getParent());
+            BottomSearch owner = ref == null ? null : ref.get();
+            if (owner != null && owner.observer != null) {
+                Shift shift = id == SEARCH ? owner.bar : owner.shortcuts;
+                if (shift.view == view) return shift.base();
+            }
+        }
+        return view.getTranslationY();
+    }
+
     private final ViewGroup root;
     private final SharedPreferences prefs;
     private final Shift bar, shortcuts, directions, location;
     private final View sheetHost, overlay, secondaryOverlay, footer, compass, nav;
+    private final ViewGroup controls;
+    private int nativePadding, appliedPadding = -1;
     private final int[] position = new int[2];
     private View sheet, tabs, bottomNav;
     private ViewTreeObserver observer;
@@ -79,8 +99,10 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         this.root = root;
         prefs = settings(root.getContext());
         // Stable direct children in base_main_internal. Do not reparent or clone the controls.
-        bar = new Shift(child(0x7f0b0a2e));
-        shortcuts = new Shift(child(0x7f0b0161));
+        bar = new Shift(child(SEARCH));
+        shortcuts = new Shift(child(SHORTCUTS));
+        View host = child(0x7f0b05f3); // map_controls_container
+        controls = host instanceof ViewGroup ? (ViewGroup) host : null;
         directions = new Shift(child(0x7f0b07c2));
         location = new Shift(child(0x7f0b07c5));
         sheetHost = child(0x7f0b04ae);
@@ -169,6 +191,22 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         shortcuts.set(0);
         directions.set(0);
         location.set(0);
+        reserveControls(0);
+    }
+
+    // Newer home screens render all controls inside one full-size FrameLayout.
+    // Shorten its content area, leaving the top edge and Maps' own sheet offsets
+    // intact. Never accumulate padding or undo a later write made by Maps.
+    private void reserveControls(int extra) {
+        if (controls == null || (extra == 0 && appliedPadding < 0)) return;
+        int current = controls.getPaddingBottom();
+        if (appliedPadding < 0 || current != appliedPadding) nativePadding = current;
+        int target = nativePadding + extra;
+        appliedPadding = extra == 0 ? -1 : target;
+        if (current != target) {
+            controls.setPadding(controls.getPaddingLeft(), controls.getPaddingTop(),
+                    controls.getPaddingRight(), target);
+        }
     }
 
     private int reserve(int limit, View v, int windowTop) {
@@ -226,7 +264,12 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         int delta = limit - gap - bottom;
         if (delta <= 0 || top + delta < height / 3) return false;
 
-        // Make space for the row without hiding either location or directions.
+        // The shared controls host replaces the individual buttons on some builds.
+        // Allow room between the original header and the row for two pairs of buttons.
+        boolean grouped = visible(controls) && controls.getChildCount() != 0;
+        if (grouped && top + delta - gap - bottom < 32 * gap) return false;
+
+        // Legacy layouts position location and directions as individual views.
         int end = 0, start = height;
         boolean dir = visible(directions.view), loc = visible(location.view);
         if (dir) {
@@ -241,6 +284,7 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         int clear = visible(compass) ? Math.round(compass.getY()) + compass.getHeight() : root.getPaddingTop();
         if (lift < 0 && start + lift < clear + gap) return false;
 
+        reserveControls(grouped ? bottom - top + 2 * gap : 0);
         directions.set(dir ? lift : 0);
         location.set(loc ? lift : 0);
         shortcuts.set(chips ? delta : 0);
