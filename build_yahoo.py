@@ -40,8 +40,8 @@ def prepare(root, work):
         shutil.copy(patch, directory)
     shutil.copytree(root / "yahoo/java", work / "yahoo-java")
     script = (root / "build.sh").read_text()
-    for old, new in [("0.2.11", "0.2.17"), ("Maps Android Auto add-on", "Maps and Yahoo Mail"),
-                     ("Optional Android Auto navigation for Google Maps", "Maps Android Auto and Yahoo Mail patches")]:
+    for old, new in [("Maps Android Auto add-on", "Maps and Yahoo Mail"),
+                     ("Optional phone layout and Android Auto navigation for Google Maps", "Maps phone layout, Android Auto and Yahoo Mail patches")]:
         if old not in script:
             raise ValueError("Recheck Maps build script before combining")
         script = script.replace(old, new)
@@ -68,7 +68,7 @@ if __name__ == "__main__":
             with zipfile.ZipFile(bundle) as z:
                 if not z.read("extensions/yahoo-mail-tools.mpe").startswith(b"dex\n"):
                     raise ValueError("Invalid Yahoo runtime")
-                for suffix in ("Yahoo_HideAdsPatchKt", "Yahoo_BlockTrackingPatchKt", "Yahoo_RemovePermissionsPatchKt", "Yahoo_HideRatingPromptsPatchKt", "YahooInboxKt", "NativeNavigationPatchKt"):
+                for suffix in ("Yahoo_HideAdsPatchKt", "Yahoo_BlockTrackingPatchKt", "Yahoo_RemovePermissionsPatchKt", "Yahoo_HideRatingPromptsPatchKt", "YahooInboxKt", "NativeNavigationPatchKt", "BottomSearchPatchKt"):
                     if not any(n.endswith("/" + suffix + ".class") for n in z.namelist()):
                         raise ValueError(suffix)
             (root / "dist").mkdir(exist_ok=True)

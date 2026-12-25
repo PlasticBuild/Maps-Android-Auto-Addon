@@ -1,10 +1,20 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.17](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.17/maps-android-auto-addon-0.2.17.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
+[Download 0.2.18](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.18/maps-android-auto-addon-0.2.18.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
+
+## Phone search in Google Maps 26.44.06.1006895251
+
+1. Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.18**. Keep bearinmindcat’s source enabled. If you tried the standalone Maps Bottom Search source or a local beta, disable that copy first.
+2. Reopen the original Maps APKM in Expert mode. The **Maps and Yahoo Mail** tab now has seven Maps patches. Turn off **Selected patches only** using the funnel if needed.
+3. Check **Bottom search bar and shortcuts** alongside your usual patches. Keep bearinmindcat’s **Customization screen** selected for a live switch. Repatch and install with your existing signing key.
+
+The option starts off in Morphe. Once patched, you can switch it on or off in Maps under **Customization → Bottom search bar and shortcuts**. The home map moves the search bar and scrollable shortcuts together. Search and results use the normal top layout. Back to the home map returns the controls to the bottom when space permits. An expanded sheet or a short window can leave them at the top.
+
+Android Auto and the Yahoo Mail sidebar fix are unchanged. The phone layout has been tested in a simulated view hierarchy. Physical phone testing is pending.
 
 ## Yahoo Mail 26.49.3
 
-Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.17**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. Check **Hide gift guide banner** in your saved selection, then repatch and install. This hides both the large inbox banner and the green holiday gift guide below Wishlists and Storage in the sidebar. Keep the same signing key to retain local data.
+Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.18**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. Check **Hide gift guide banner** in your saved selection, then repatch and install. This hides both the large inbox banner and the green holiday gift guide below Wishlists and Storage in the sidebar. Keep the same signing key to retain local data.
 
 If you see 19 patches or a **Hide rating prompts** failure, long-press Yahoo Mail in **Apps**, open **Patch sources** and leave only **Maps and Yahoo Mail** selected for this app. Its 14 Yahoo patches include the four JoFSlash patches.
 
@@ -81,7 +91,9 @@ focused on Maps code when both sources are enabled.
 
 ## Build
 
-Run `./build.sh KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR` with
+Use `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR` for the combined release. Running `./build.sh` directly builds the Maps portion only. Run `python3 tests/phone.py ECJ_JAR` for simulated phone checks and `java -cp morphe-desktop-all.jar tests/BottomSearchCheck.java patched.apk` to inspect a patched Maps APK.
+
+The build uses
 JetBrains Kotlin compiler libraries (tested with 2.4.0 from Gradle 9.7.1),
 Morphe Desktop 2.5.0's all-in-one JAR, the Android 36 SDK platform JAR,
 ECJ 3.43.0, and R8/D8 8.13.17. The build needs Java 21 and Python 3. The
