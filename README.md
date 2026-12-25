@@ -1,8 +1,18 @@
-# Maps Android Auto add-on
+# Maps and Yahoo Mail for Morphe
 
-[Download v0.2.11 for Morphe](dist/maps-android-auto-addon-0.2.11.mpp?raw=true) · Dynamic zoom, native settings and search with recent destinations. In-car verification is pending.
+[Download 0.2.12](dist/maps-android-auto-addon-0.2.12.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
 
-This separate Morphe source targets Google Maps 26.44.06.1006895251.
+## Yahoo Mail 26.49.3
+
+Use the standalone APK (build 2005680). Select this bundle alone for Yahoo Mail. All seven patches are enabled by default. Three target the inbox gift guide, sponsored inbox rows and Y+ toolbar offer. Four come from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 and cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
+
+Morphe Desktop 2.8.0 applied all seven. The rebuilt APK signature and three bytecode changes were verified. Signed-in inbox behavior and Maps on a real host still need testing. A different signing key can require uninstalling the previous app, which removes local data.
+
+Build the combined bundle with Python 3 and curl using `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR`. Tested with Java 21, Kotlin 2.4.0, Android 14 framework, ECJ 3.40 and R8 8.7.18. The original build.sh builds Maps alone.
+
+## Maps Android Auto add-on
+
+The Maps add-on targets Google Maps 26.44.06.1006895251.
 Select the add-on and your bearinmindcat patches in the same Expert mode run.
 
 - **Hide Google Maps corner logo** hides the map wordmark on the phone and in Android Auto. Enable it in Morphe before patching.
