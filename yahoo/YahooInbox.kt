@@ -3,6 +3,8 @@ package app.jofslash.patches.yahoomail.ads
 
 import app.jofslash.patches.yahoomail.shared.Constants.COMPATIBILITY_YAHOO_MAIL
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
@@ -14,7 +16,8 @@ import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.*
 import com.android.tools.smali.dexlib2.iface.reference.*
 
-private const val MODULES = "Lcom/yahoo/mail/flux/modules/"
+private const val FLUX = "Lcom/yahoo/mail/flux/"
+private const val MODULES = FLUX + "modules/"
 private fun Instruction.ref() = (this as? ReferenceInstruction)?.reference
 private fun Instruction.register() = (this as? OneRegisterInstruction)?.registerA
 private fun Method.hasString(text: String) = implementation?.instructions?.any {
@@ -25,7 +28,7 @@ private fun Method.hasString(text: String) = implementation?.instructions?.any {
 // Match immutable classes first. Only promote methods that actually need editing.
 private fun BytecodePatchContext.classesIn(path: String): List<ClassDef> {
     val found = mutableListOf<ClassDef>()
-    val prefix = MODULES + path
+    val prefix = if (path.startsWith(FLUX)) path else MODULES + path
     classDefForEach { if (it.type.startsWith(prefix)) found += it }
     return found
 }
@@ -144,5 +147,105 @@ val yahooSponsoredPatch = bytecodePatch(
             move-result-object v0
             return-object v0
         """.trimIndent())
+    }
+}
+
+private fun Method.sidebarAdds(type: String): List<Int> {
+    val code = implementation?.instructions?.toList() ?: return emptyList()
+    return code.indices.filter { i ->
+        val add = code[i]
+        if (add.opcode != Opcode.INVOKE_VIRTUAL && add.opcode != Opcode.INVOKE_INTERFACE)
+            return@filter false
+        val ref = add.ref() as? MethodReference ?: return@filter false
+        ref.name == "add" && ref.returnType == "Z" &&
+            ref.parameterTypes.singleOrNull()?.toString() == "Ljava/lang/Object;" &&
+            code.getOrNull(i + 1)?.opcode != Opcode.MOVE_RESULT &&
+            code.produces(i - 1, type, (add as FiveRegisterInstruction).registerD)
+    }
+}
+
+val yahooMenuPatch = bytecodePatch(
+    name = "Hide Upgrade in the sidebar",
+    description = "Remove the Upgrade offer from the account menu. Keep paid plan controls, Settings and Notifications.",
+    default = true
+) {
+    category("Ads")
+    compatibleWith(COMPATIBILITY_YAHOO_MAIL)
+    execute {
+        val orbit = itemType("orbitsidebar/composables/", "OrbitUpgradeSideBarItem(isMailPlus=")
+        val classic = itemType("sidebarcompose/composables/mailplus/", "UpgradePlusSidebarItem(canShowDivider=")
+        val path = "sidebarcompose/uimodel/"
+        val (method, index) = findSites(path, "Orbit Upgrade", 1) { it.sidebarAdds(orbit) }.single()
+        val offers = findSites(path, "classic Upgrade", 2) { it.sidebarAdds(classic) }
+
+        // Orbit uses one item for Upgrade, Your plan and Mail Plus. The first two
+        // constructor arguments distinguish Plus/Starter subscribers from free accounts.
+        val code = method.implementation!!.instructions
+        val ctor = code[index - 1]
+        if (ctor.opcode != Opcode.INVOKE_DIRECT_RANGE ||
+            (ctor.ref() as MethodReference).parameterTypes.map { it.toString() } != List(5) { "Z" } ||
+            code[index + 1].opcode != Opcode.NEW_INSTANCE)
+            throw PatchException("Yahoo sidebar plan controls changed")
+        val first = (ctor as RegisterRangeInstruction).startRegister + 1
+        method.addInstructionsWithLabels(index, """
+            if-nez v$first, :keep_plan
+            if-eqz v${first + 1}, :settings
+        """.trimIndent(),
+            ExternalLabel("keep_plan", code[index]),
+            ExternalLabel("settings", code[index + 1])
+        )
+        // Classic has a dedicated Upgrade type and a separate Manage item.
+        offers.forEach { it.method.replaceInstruction(it.index, "nop") }
+    }
+}
+
+private val plannerIntroductions = setOf(
+    "ORBIT_PLANNER_ONBOARDING", "PLANNER_ONBOARDING",
+    "PLANNER_FAB_ONBOARDING_TOOLTIP", "PLANNER_STAR_ONBOARDING_TOOLTIP"
+)
+
+// Change only the four eligibility results inside the email onboarding selector.
+// Keep direct navigation, reminder controls and normal task/calendar actions untouched.
+private fun Method.plannerGates(): List<Int> {
+    if (parameterTypes.size != 3 || returnType != parameterTypes.first().toString() ||
+        !returnType.startsWith(FLUX)) return emptyList()
+    val code = implementation?.instructions?.toList() ?: return emptyList()
+    val gates = mutableMapOf<String, Int>()
+    for ((i, load) in code.withIndex()) {
+        if (load.opcode != Opcode.SGET_OBJECT) continue
+        val field = load.ref() as? FieldReference ?: continue
+        if (field.type != returnType || field.name !in plannerIntroductions) continue
+        // One build loads a time constant between the enum and comparison.
+        val cmp = i + if (code.getOrNull(i + 1)?.opcode == Opcode.CONST_WIDE_32) 2 else 1
+        val branch = code.getOrNull(cmp) as? TwoRegisterInstruction ?: continue
+        if (branch.opcode != Opcode.IF_NE || branch.registerB != load.register()) continue
+        val invoke = code.getOrNull(cmp + 3) as? FiveRegisterInstruction ?: continue
+        val call = (invoke as Instruction).ref() as? MethodReference ?: continue
+        if (invoke.opcode != Opcode.INVOKE_STATIC || invoke.registerC != branch.registerA ||
+            call.returnType != "Z" || call.parameterTypes.firstOrNull()?.toString() != returnType) continue
+        val result = code.getOrNull(cmp + 4) ?: continue
+        val skip = code.getOrNull(cmp + 5) ?: continue
+        if (result.opcode != Opcode.MOVE_RESULT || skip.opcode != Opcode.IF_EQZ ||
+            result.register() != skip.register()) continue
+        if (gates.put(field.name, cmp + 4) != null) return emptyList()
+    }
+    return if (gates.keys == plannerIntroductions) gates.values.toList() else emptyList()
+}
+
+val yahooPlannerPatch = bytecodePatch(
+    name = "Hide Planner introductions",
+    description = "Skip the Planner invitation and introductory tips. Planner stays in the menu.",
+    default = true
+) {
+    category("Interface")
+    compatibleWith(COMPATIBILITY_YAHOO_MAIL)
+    execute {
+        val sites = findSites(FLUX + "state/", "Planner introduction", plannerIntroductions.size) {
+            it.plannerGates()
+        }
+        for ((method, index) in sites) {
+            val result = method.implementation!!.instructions[index].register()!!
+            method.replaceInstruction(index, "const/16 v$result, 0x0")
+        }
     }
 }

@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.13'
-          SHA256: '0aafac19507084617dc0d48a1dd7fe7be84ee08e0fa4f72a322f549b4b7e942f'
-          NOTES: 'Fixes the Yahoo Plus header lookup error on Yahoo Mail 26.49.3 build 2005690. Supports both toolbar layouts and both gift guide insertion paths. All seven patches passed in the Manager 2.12.0 patching host on builds 2005680 and 2005690. Signed-in device testing pending. Maps patches unchanged.'
+          VERSION: '0.2.14'
+          SHA256: 'ad7920bfeafdefe3730a7e797cd577cc4cda6da13e1da648ece3df41ec76730b'
+          NOTES: 'Adds Hide Upgrade in the sidebar and Hide Planner introductions. Keeps manual access to Planner and preserves paid plan controls. All nine Yahoo Mail patches passed in the Morphe Manager 2.12.0 patching host on builds 2005680 and 2005690. Signed-in testing pending. Maps patches unchanged.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

@@ -1,12 +1,17 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.13](dist/maps-android-auto-addon-0.2.13.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
+[Download 0.2.14](dist/maps-android-auto-addon-0.2.14.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
 
 ## Yahoo Mail 26.49.3
 
-Supported build codes are 2005680 (standalone) and 2005690 (split). If Morphe reports a Y+ lookup failure on 0.2.12, refresh this source, confirm 0.2.13 or later, and patch the original package again. Select this bundle alone for Yahoo Mail. All seven patches are enabled by default. Three target the inbox gift guide, sponsored inbox rows and Y+ toolbar offer. Four come from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 and cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
+Use the original app, build 2005680 (standalone) or 2005690 (split), with the correct CPU architecture for your device. Refresh **Maps and Yahoo Mail** in Morphe and check that the source shows 0.2.14. When reusing a saved patch selection, check that both new options are selected.
 
-The Morphe Manager 2.12.0 patching host (patcher 2.9.1, Linux JVM) applied all seven to both builds, including a full XAPK merge. The [bytecode checks](tests/YahooInboxCheck.java) verify both Y+ insertions, other toolbar actions, the gift guide and the sponsored row selector. Use a package with an ABI supported by your device. Signed-in inbox behavior and Maps on a real host still need testing. A different signing key can require uninstalling the previous app, which removes local data.
+- **Hide Upgrade in the sidebar** removes the promotional shortcut. Settings, Notifications and plan management for subscribers remain available.
+- **Hide Planner introductions** skips the Planner invite and introductory tips. You can still open Planner from the menu.
+
+These two options and the previous seven Yahoo patches are enabled by default. Use this source alone for Yahoo Mail. It also covers the inbox gift guide, sponsored rows and the Y+ toolbar button. Four patches from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
+
+Morphe Manager 2.12.0’s patching host (patcher 2.9.1, Linux JVM) applied all nine patches to both builds, including a full XAPK merge. The [bytecode checks](tests/YahooInboxCheck.java) cover the inbox, menu and Planner prompt changes. Signed-in device testing is pending. A different signing key can require uninstalling the previous app, which removes local data.
 
 Build the combined bundle with Python 3 and curl using `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR`. Tested with Java 21, Kotlin 2.4.0, Android 14 framework, ECJ 3.40 and R8 8.7.18. The original build.sh builds Maps alone.
 
