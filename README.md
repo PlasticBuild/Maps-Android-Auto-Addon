@@ -1,17 +1,24 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.14](dist/maps-android-auto-addon-0.2.14.mpp?raw=true) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon)
+[Download 0.2.15](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.15/maps-android-auto-addon-0.2.15.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
 
 ## Yahoo Mail 26.49.3
 
-Use the original app, build 2005680 (standalone) or 2005690 (split), with the correct CPU architecture for your device. Refresh **Maps and Yahoo Mail** in Morphe and check that the source shows 0.2.14. When reusing a saved patch selection, check that both new options are selected.
+1. Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.15**. Use this source alone for Yahoo Mail.
+2. Select an original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Open the patch selection and check both new patches if you use a saved selection.
+3. **Hide deal summaries** is on by default. It hides the retailer discount cards above opened emails and leaves the email content intact.
+4. In **Expert mode**, enable **Customize message navigation**, tap its gear and set **After deleting or moving a message**. Choose **Return to folder**, **Open next message**, **Open previous message** or **Use Yahoo default**. The last option keeps Yahoo’s existing behavior and is selected by default.
+5. Patch and install. To change navigation later, change the option in Morphe and patch the original app again. Using the same signing key helps preserve your installed app and local data. Uninstalling deletes local data.
 
-- **Hide Upgrade in the sidebar** removes the promotional shortcut. Settings, Notifications and plan management for subscribers remain available.
-- **Hide Planner introductions** skips the Planner invite and introductory tips. You can still open Planner from the menu.
+Both changes apply only to the patched app. They leave your Yahoo account settings and subscription unchanged.
 
-These two options and the previous seven Yahoo patches are enabled by default. Use this source alone for Yahoo Mail. It also covers the inbox gift guide, sponsored rows and the Y+ toolbar button. Four patches from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 cover Google ads, tracking, ad permissions and rating prompts. Paid features are unchanged.
+All nine previous Yahoo patches are included. They hide the gift guide, sponsored inbox rows, the Y+ toolbar button, the Upgrade shortcut in the sidebar and Planner introductions. You can still open Planner manually. Settings, Notifications and plan management remain available. Four patches from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 cover Google ads, tracking, ad permissions and rating prompts.
 
-Morphe Manager 2.12.0’s patching host (patcher 2.9.1, Linux JVM) applied all nine patches to both builds, including a full XAPK merge. The [bytecode checks](tests/YahooInboxCheck.java) cover the inbox, menu and Planner prompt changes. Signed-in device testing is pending. A different signing key can require uninstalling the previous app, which removes local data.
+### Testing and building
+
+Morphe Manager 2.12.0’s patching host (patcher 2.9.1 on a Linux JVM) applied all 11 patches to both builds, including a full XAPK merge. [Bytecode checks](tests/YahooInboxCheck.java) verified the output for all four navigation options on each build. Signed-in device testing is pending.
+
+Run `java -cp morphe-desktop-all.jar tests/YahooInboxCheck.java 2005680 patched.apk next` with JDK 21 to check a patched APK. Substitute its original build code and the value you selected (`inherit`, `folder`, `next` or `previous`). The test expects all 11 Yahoo patches with the chosen navigation option.
 
 Build the combined bundle with Python 3 and curl using `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR`. Tested with Java 21, Kotlin 2.4.0, Android 14 framework, ECJ 3.40 and R8 8.7.18. The original build.sh builds Maps alone.
 

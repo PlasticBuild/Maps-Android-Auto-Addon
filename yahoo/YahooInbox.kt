@@ -9,6 +9,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -247,5 +248,116 @@ val yahooPlannerPatch = bytecodePatch(
             val result = method.implementation!!.instructions[index].register()!!
             method.replaceInstruction(index, "const/16 v$result, 0x0")
         }
+    }
+}
+
+// The normal email header and the compact recommendations view both ask this
+// contextual state whether a deal card belongs above the opened message.
+val yahooDealsPatch = bytecodePatch(
+    name = "Hide deal summaries",
+    description = "Hide retailer deal cards above opened emails on this device. Leave the message and Yahoo account settings unchanged.",
+    default = true
+) {
+    category("Ads")
+    compatibleWith(COMPATIBILITY_YAHOO_MAIL)
+    execute {
+        val site = findSites("deals/contextualstates/", "message deal card", 1) { m ->
+            if (m.returnType != "Z" || m.parameterTypes.size != 2) return@findSites emptyList()
+            val code = m.implementation?.instructions?.toList() ?: return@findSites emptyList()
+            if (code.none { it.opcode == Opcode.INSTANCE_OF &&
+                    (it.ref() as? TypeReference)?.type?.startsWith(MODULES + "messageread/contextualstates/") == true })
+                return@findSites emptyList()
+            code.indices.mapNotNull { i ->
+                val load = code[i]
+                if (load.opcode != Opcode.SGET_OBJECT ||
+                    (load.ref() as? FieldReference)?.name != "DEAL_RECOMMENDATIONS" || i + 7 >= code.size)
+                    return@mapNotNull null
+                val call = code[i + 1]
+                val zero = code[i + 3]
+                if (call.opcode != Opcode.INVOKE_STATIC || (call.ref() as? MethodReference)?.returnType != "Z" ||
+                    (call as? FiveRegisterInstruction)?.registerC != load.register() ||
+                    code[i + 2].opcode != Opcode.MOVE_RESULT ||
+                    zero.opcode != Opcode.CONST_4 || (zero as NarrowLiteralInstruction).narrowLiteral != 0 ||
+                    code[i + 4].opcode != Opcode.IF_NEZ || code[i + 5].opcode != Opcode.IF_NEZ ||
+                    code[i + 6].opcode != Opcode.IF_NEZ || code[i + 6].register() != code[i + 2].register() ||
+                    code[i + 7].opcode != Opcode.GOTO_16 ||
+                    code.last().opcode != Opcode.RETURN || code.last().register() != zero.register())
+                    return@mapNotNull null
+                i + 6
+            }
+        }.single()
+        // Fall through to Yahoo's normal no-card return. No preference writes or API calls.
+        site.method.replaceInstruction(site.index, "nop")
+    }
+}
+
+// The inbox pager checks this value only after its visible message count changes.
+// Keep the native bounds checks, the account setting and all mailbox actions intact.
+private fun Method.pagerChoice(): List<Int> {
+    if (returnType != "V" || parameterTypes.size != 2) return emptyList()
+    val code = implementation?.instructions?.toList() ?: return emptyList()
+    val choices = code.indices.mapNotNull { i ->
+        if (code[i].opcode != Opcode.SGET_OBJECT) return@mapNotNull null
+        val field = code[i].ref() as? FieldReference ?: return@mapNotNull null
+        if (field.name !in setOf("ReturnToFolder", "ShowNext", "ShowPrevious")) return@mapNotNull null
+        val getId = code.getOrNull(i + 1)?.ref() as? MethodReference ?: return@mapNotNull null
+        if (getId.name != "getId" || getId.definingClass != field.type || getId.returnType != "I")
+            return@mapNotNull null
+        i to field
+    }
+    if (choices.map { it.second.name } != listOf("ReturnToFolder", "ShowNext", "ShowPrevious") ||
+        choices.map { it.second.type }.distinct().size != 1) return emptyList()
+    val index = choices.first().first - 1
+    val value = code.getOrNull(index) ?: return emptyList()
+    val getter = code.getOrNull(index - 1)?.ref() as? MethodReference ?: return emptyList()
+    if (value.opcode != Opcode.MOVE_RESULT || getter.returnType != "I" ||
+        !getter.definingClass.startsWith(definingClass.dropLast(1) + "$")) return emptyList()
+    // All three branches must test the same integer. The first also loads a sentinel.
+    for ((i, _) in choices) {
+        val branchIndex = if (code.getOrNull(i+3)?.opcode == Opcode.CONST_4) i+4 else i+3
+        val branch = code.getOrNull(branchIndex) as? TwoRegisterInstruction ?: return emptyList()
+        if (branch.opcode != Opcode.IF_NE || branch.registerA != value.register() ||
+            branch.registerB != code[i+2].register()) return emptyList()
+    }
+    return listOf(index)
+}
+
+val yahooNavigationPatch = bytecodePatch(
+    name = "Customize message navigation",
+    description = "Choose where to go after removing the open message from the list. Set this in Morphe before patching.",
+    default = true
+) {
+    category("Interface")
+    compatibleWith(COMPATIBILITY_YAHOO_MAIL)
+    val choices = mapOf(
+        "Use Yahoo default" to "inherit",
+        "Return to folder" to "folder",
+        "Open next message" to "next",
+        "Open previous message" to "previous"
+    )
+    val destination = stringOption(
+        key = "afterMessage",
+        default = "inherit",
+        values = choices,
+        title = "After deleting or moving a message",
+        description = "Applies on this device. Repatch to change the selection.",
+        required = true
+    ) { it in choices.values }
+
+    execute {
+        // These IDs are the constructor arguments of ReturnToFolder, ShowPrevious and
+        // ShowNext in both Yahoo 26.49.3 APKs, independent of enum ordering.
+        val id = when (destination.value) {
+            "inherit" -> return@execute
+            "folder" -> 0
+            "next" -> 2
+            "previous" -> 1
+            else -> throw PatchException("Unknown afterMessage value")
+        }
+        val (method, index) = findSites(
+            "emaillist/composables/EmailListComposableUiModel;", "message navigation", 1
+        ) { it.pagerChoice() }.single()
+        val reg = method.implementation!!.instructions[index].register()!!
+        method.replaceInstruction(index, "const/16 v$reg, $id")
     }
 }

@@ -38,7 +38,7 @@ def prepare(root, work):
             dest.write_bytes(data)
     shutil.copy(root / "yahoo" / "YahooInbox.kt", directory)
     script = (root / "build.sh").read_text()
-    for old, new in [("0.2.11", "0.2.14"), ("Maps Android Auto add-on", "Maps and Yahoo Mail"),
+    for old, new in [("0.2.11", "0.2.15"), ("Maps Android Auto add-on", "Maps and Yahoo Mail"),
                      ("Optional Android Auto navigation for Google Maps", "Maps Android Auto and Yahoo Mail patches")]:
         if old not in script:
             raise ValueError("Recheck Maps build script before combining")

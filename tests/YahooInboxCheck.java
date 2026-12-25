@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0
-// Run with JDK 21: java -cp morphe-desktop-all.jar tests/YahooInboxCheck.java 2005680 patched.apk
+// Run with JDK 21: java -cp morphe-desktop-all.jar tests/YahooInboxCheck.java 2005680 patched.apk [inherit|folder|previous|next]
 import com.android.tools.smali.dexlib2.DexFileFactory;
 import com.android.tools.smali.dexlib2.Opcodes;
 import com.android.tools.smali.dexlib2.iface.instruction.*;
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import java.io.File;
 import java.util.*;
@@ -28,9 +29,15 @@ class YahooInboxCheck {
     static int reg(List<Instruction> c, int i) {
         return ((OneRegisterInstruction)c.get(i)).getRegisterA();
     }
+    static String field(List<Instruction> c, int i) {
+        return ((FieldReference)((ReferenceInstruction)c.get(i)).getReference()).getName();
+    }
     public static void main(String[] args) throws Exception {
-        if (args.length != 2 || !Set.of("2005680", "2005690").contains(args[0]))
-            throw new IllegalArgumentException("Expected build code (2005680 or 2005690) and patched APK");
+        if ((args.length != 2 && args.length != 3) || !Set.of("2005680", "2005690").contains(args[0]))
+            throw new IllegalArgumentException("Expected build code, patched APK and optional navigation choice");
+        String choice = args.length == 3 ? args[2] : "inherit";
+        Integer expected = Map.of("inherit", -1, "folder", 0, "previous", 1, "next", 2).get(choice);
+        check(expected != null, "Unknown navigation choice " + choice);
         boolean split = args[0].equals("2005690");
         String toolbar = "coremail/uimodel/";
         String plus = PREFIX + "coremail/contextualstates/" + (split ? "sh;" : "ah;");
@@ -41,6 +48,8 @@ class YahooInboxCheck {
             "emaillist/selectors/" + (split ? "b" : "a") + ";->a", "ads",
             "sidebarcompose/uimodel/" + (split ? "c" : "d") + ";->invoke", "menu",
             "sidebarcompose/uimodel/SidebarComposableUiModel;->getPropsFromState", "classic",
+            "deals/contextualstates/" + (split ? "a0" : "d0") + ";->k2", "deals",
+            "emaillist/composables/EmailListComposableUiModel;->" + (split ? "F4" : "G4"), "navigation",
             "state/l;->" + (split ? "w1" : "x1"), "planner"
         );
         var apk = DexFileFactory.loadDexContainer(new File(args[1]), Opcodes.getDefault());
@@ -93,6 +102,25 @@ class YahooInboxCheck {
                             }
                             check(c.get(253).getOpcode()==MOVE_RESULT, "Unexpected reminder change");
                         }
+                        case "deals" -> {
+                            check(field(c,10).equals("DEAL_RECOMMENDATIONS") &&
+                                c.get(16).getOpcode()==NOP && c.get(17).getOpcode()==GOTO_16 &&
+                                target(c,17)==98 && c.get(98).getOpcode()==RETURN &&
+                                reg(c,98)==reg(c,13) && ((NarrowLiteralInstruction)c.get(13)).getNarrowLiteral()==0,
+                                "Expected no-card return");
+                        }
+                        case "navigation" -> {
+                            int i = split ? 116 : 117;
+                            check(c.get(i-2).getOpcode()==IF_EQ && target(c,i-2)==i+121,
+                                "Expected unchanged list-size check");
+                            check(call(c,i-1).getName().equals("j") && reg(c,i)==2, label);
+                            if (expected < 0) check(c.get(i).getOpcode()==MOVE_RESULT, "Lost Yahoo default");
+                            else check(c.get(i).getOpcode()==CONST_16 &&
+                                ((NarrowLiteralInstruction)c.get(i)).getNarrowLiteral()==expected, choice);
+                            check(field(c,i+1).equals("ReturnToFolder") && field(c,i+36).equals("ShowNext")
+                                && field(c,i+84).equals("ShowPrevious"), "Lost a navigation branch");
+                            check(target(c,i+5)==i+36 && target(c,i+39)==i+84, "Changed navigation targets");
+                        }
                         case "ads" -> check(call(c,0).getDefiningClass().equals("Ljava/util/Collections;")
                             && call(c,0).getName().equals("emptyList") && c.get(1).getOpcode()==MOVE_RESULT_OBJECT
                             && c.get(2).getOpcode()==RETURN_OBJECT, label);
@@ -101,6 +129,6 @@ class YahooInboxCheck {
             }
         }
         check(seen.size()==cases.size(), "Incomplete: " + seen);
-        System.out.println("Yahoo " + args[0] + " passed " + seen);
+        System.out.println("Yahoo " + args[0] + " (" + choice + ") passed " + seen);
     }
 }

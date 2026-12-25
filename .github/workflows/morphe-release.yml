@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.14'
-          SHA256: 'ad7920bfeafdefe3730a7e797cd577cc4cda6da13e1da648ece3df41ec76730b'
-          NOTES: 'Adds Hide Upgrade in the sidebar and Hide Planner introductions. Keeps manual access to Planner and preserves paid plan controls. All nine Yahoo Mail patches passed in the Morphe Manager 2.12.0 patching host on builds 2005680 and 2005690. Signed-in testing pending. Maps patches unchanged.'
+          VERSION: '0.2.15'
+          SHA256: 'cf6ea46b96f21e5002c49cebf63ab5b5b33956ac7e5e4df1114e08acdfaf0e0c'
+          NOTES: 'Hide deal summaries removes retailer cards above opened messages. In Morphe Expert mode, tap the gear beside Customize message navigation to choose the next message, previous message, folder or Yahoo default. Repatch Yahoo Mail 26.49.3 to apply. All 11 Yahoo patches passed patching and bytecode checks on builds 2005680 and 2005690. Signed-in device testing is pending. Maps patches are unchanged.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
