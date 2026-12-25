@@ -3,6 +3,11 @@ package org.ungoogled.addon.phone;
 import java.util.*;
 
 class PhoneLayoutTest {
+    static final class ControlsState {
+        boolean stacked;
+        int writes;
+        void set(boolean value) { stacked=value; writes++; }
+    }
     final ViewGroup root = new ViewGroup();
     final View bar, chips, directions, locate, content, compass, tabs;
     PhoneLayoutTest() {
@@ -43,14 +48,19 @@ class PhoneLayoutTest {
             assert root.listeners.isEmpty() && root.callbacks.draws.isEmpty();
             frame();top();home();down();
         }
-        LinearLayout body=new LinearLayout();
-        BottomSearch.row(body);
-        Switch toggle=(Switch)body.getChildAt(0);
+        Switch toggle=BottomSearch.searchToggle(root.getContext());
         assert toggle.checked;
         toggle.setChecked(false);top();frame();top();
+        assert !BottomSearch.searchToggle(root.getContext()).checked;
+        assert root.callbacks.draws.size()==1; // Stacking remains active with top search.
+        assert compass.getY()+compass.h==locate.getY()-8;
+        BottomSearch.stackToggle(root.getContext()).setChecked(false);
+        frame();top();assert compass.getY()==154;
         assert root.callbacks.draws.isEmpty();
         BottomSearch.state(root,false);home();top();
-        toggle.setChecked(true);frame();down();
+        toggle.setChecked(true);frame();down();assert compass.getY()==154;
+        BottomSearch.stackToggle(root.getContext()).setChecked(true);
+        frame();down();assert compass.getY()+compass.h==locate.getY()-8;
         // Sheet dragging and tab visibility.
         content.y=640;frame();assert chips.getY()+46==632;
         content.y=350;frame();top();
@@ -87,7 +97,12 @@ class PhoneLayoutTest {
         ViewGroup root=new ViewGroup();
         root.w=658; root.h=1536; root.insets.bottom=34; root.context.density=1.5f;
         View location=root.add(0x7f0b07c5,565,1308,70,70);
-        View topTools=root.add(0x7f0b024e,565,236,70,160);
+        ViewGroup topTools=root.add(0x7f0b024e,0,236,658,160);
+        View weather=topTools.add(0x7f0b0d60,0,0,80,80);
+        weather.show=false;
+        ViewGroup column=topTools.add(1,0,0,658,160);
+        View layers=column.add(0x7f0b0030,0,0,658,70).add(0x7f0b0538,565,0,70,70);
+        View compass=column.add(0x7f0b0159,565,90,70,70);
         View directions=root.add(0x7f0b07c2,555,1400,80,80);
         View chips=root.add(0x7f0b0161,0,166,658,58);
         View bar=root.add(0x7f0b0a2e,19,70,620,77);
@@ -100,8 +115,12 @@ class PhoneLayoutTest {
             assert root.hit(309,1370)==bar && root.hit(288,1464)==chips;
             int exclusion=Math.max(nativeBottom(bar),nativeBottom(chips));
             assert exclusion==224 : "Native top exclusion extends to "+exclusion+"px instead of 224px";
+            // Maps can reposition the compass container between pre-draw callbacks.
             topTools.setTranslationY(exclusion+12-topTools.getTop());
-            assert root.hit(590,266)==topTools;
+            root.callbacks.draw();
+            assert topTools.getY()==980 && topTools.getY()+topTools.h==location.getY()-12;
+            assert root.hit(590,266)==null && root.hit(590,356)==null;
+            assert root.hit(590,1010)==layers && root.hit(590,1100)==compass;
             assert root.hit(590,1190)==location && root.hit(590,1284)==directions;
             assert nativeBottom(location)==location.getY()+location.h;
             assert nativeBottom(directions)==directions.getY()+directions.h;
@@ -109,6 +128,26 @@ class PhoneLayoutTest {
             assert location.getY()+location.h < directions.getY();
             assert directions.getY()+directions.h < bar.getY();
         }
+        // A weather widget shares the full-width parent and must stay at the top.
+        weather.show=true;
+        root.callbacks.layout();root.callbacks.draw();
+        assert root.hit(25,266)==weather && root.hit(590,266)==layers;
+        assert root.hit(590,356)==compass && root.hit(590,1190)==location;
+        weather.show=false;
+        root.callbacks.layout();root.callbacks.draw();
+        assert root.hit(590,1010)==layers;
+        Switch search=BottomSearch.searchToggle(root.getContext());
+        Switch stack=BottomSearch.stackToggle(root.getContext());
+        search.setChecked(false);root.callbacks.draw();
+        assert bar.getY()==70 && chips.getY()==166 && location.getY()==1308;
+        assert topTools.getY()==1136;
+        assert root.hit(590,1166)==layers && root.hit(590,1256)==compass;
+        stack.setChecked(false);root.callbacks.draw();
+        assert topTools.getY()==236 && root.hit(590,266)==layers;
+        search.setChecked(true);root.callbacks.draw();
+        assert topTools.getY()==236 && root.hit(590,1190)==location;
+        stack.setChecked(true);root.callbacks.draw();
+        assert topTools.getY()==980;
         // Native writes in between callbacks must pass through, including fractions.
         bar.setTranslationY(-5.5f);
         chips.setTranslationY(-3.25f);
@@ -130,6 +169,7 @@ class PhoneLayoutTest {
         root.callbacks.draw();
         assert bar.getTranslationY()==-5.5f && chips.getTranslationY()==-3.25f;
         assert location.getTranslationY()==0 && directions.getTranslationY()==0;
+        assert topTools.getTranslationY()==0;
         nav.show=false;
         root.callbacks.draw();
         assert root.hit(309,1370)==bar;
@@ -152,16 +192,30 @@ class PhoneLayoutTest {
         // Match base_main_internal ordering: search views draw above the controls.
         root.children.remove(container);root.children.add(0,container);
         ViewGroup surface=container.add(15,3,4,392,847);
-        View tools=surface.add(16,325,0,56,56);
-        View locate=surface.add(17,325,0,56,56);
-        View directions=surface.add(18,325,0,56,56);
+        ViewGroup upper=surface.add(16,325,0,56,120);
+        View layers=upper.add(17,0,0,56,56);
+        View compass=upper.add(18,0,64,56,56);
+        ViewGroup lower=surface.add(19,325,0,56,120);
+        View locate=lower.add(20,0,0,56,56);
+        View directions=lower.add(21,0,64,56,56);
+        ControlsState initial=new ControlsState();
+        BottomSearch.bindControls(root,initial);
+        assert !initial.stacked && initial.writes==0;
         tree.home();
+        assert initial.stacked && initial.writes==1;
+        // A new controls surface can replace the old one on the active map.
+        ControlsState state=new ControlsState();
+        BottomSearch.bindControls(root,state);
+        assert !initial.stacked && initial.writes==2;
+        assert state.stacked && state.writes==1;
         int extra=146-34+2*8;
         assert container.getPaddingBottom()==9+extra;
         int writes=container.paddingWrites;
         for (int i=0;i<120;i++){
+            BottomSearch.bindControls(root,state);
             root.callbacks.layout();
             tree.frame();
+            assert state.stacked && state.writes==1 : "Unnecessary Compose state write";
             assert container.getPaddingLeft()==3 && container.getPaddingRight()==5;
             assert container.getPaddingTop()==4 && container.getPaddingBottom()==9+extra;
             assert container.paddingWrites==writes : "Additional layout requested on an unchanged frame";
@@ -170,10 +224,11 @@ class PhoneLayoutTest {
             assert controlsBottom+8 <= tree.bar.getY();
             int header=Math.max(nativeBottom(tree.bar),nativeBottom(tree.chips));
             assert header==146;
-            tools.y=header+8-surface.y;
-            directions.y=controlsBottom-56-surface.y;
-            locate.y=directions.y-64;
-            assert root.hit(346,180)==tools;
+            // Model the two slots from the value published by the controller.
+            lower.y=controlsBottom-surface.y-lower.h;
+            upper.y=state.stacked ? lower.y-8-upper.h : header+8-surface.y;
+            assert root.hit(346,180)==null;
+            assert root.hit(346,465)==layers && root.hit(346,530)==compass;
             assert root.hit(346,600)==locate && root.hit(346,678)==directions;
             assert root.hit(190,740)==tree.bar && root.hit(160,806)==tree.chips;
             assert tree.bar.getY()==714 && tree.chips.getY()+tree.chips.h==826;
@@ -182,15 +237,20 @@ class PhoneLayoutTest {
         // both sides of that boundary and resizing back to a tablet layout.
         root.h=container.h=146+112+26+16+32*8;
         root.callbacks.layout();tree.frame();
-        assert tree.bar.getY()==410 && container.getPaddingBottom()==9+extra;
+        assert tree.bar.getY()==410 && container.getPaddingBottom()==9+extra && state.stacked;
         root.h=container.h=555;
         root.callbacks.layout();tree.frame();
         tree.top();
-        assert container.getPaddingBottom()==9;
+        assert container.getPaddingBottom()==9 && state.stacked;
+        // With the search bar at the top, check the threshold for stacking alone.
+        root.h=container.h=146+26+32*8;
+        root.callbacks.layout();tree.frame();tree.top();assert state.stacked;
+        root.h=container.h=427;
+        root.callbacks.layout();tree.frame();tree.top();assert !state.stacked;
         root.w=container.w=1024;root.h=container.h=860;
         tree.chips.x=424;tree.chips.y=38;tree.chips.w=600;tree.chips.h=52;tree.bar.w=396;
         root.callbacks.layout();tree.frame();
-        assert container.getPaddingBottom()==9+60+2*8;
+        assert container.getPaddingBottom()==9+60+2*8 && state.stacked;
         assert tree.bar.getY()==766 && tree.chips.getY()==770;
         assert root.hit(800,784)==tree.chips && root.hit(90,784)==tree.bar;
         root.w=container.w=400;
@@ -203,34 +263,69 @@ class PhoneLayoutTest {
         tree.chips.show=true;tree.frame();
         assert container.getPaddingBottom()==9+extra;
         root.insets.ime=true;tree.frame();
-        assert container.getPaddingBottom()==9 && tree.bar.getY()==34;
+        assert container.getPaddingBottom()==9 && tree.bar.getY()==34 && !state.stacked;
         root.insets.ime=false;tree.frame();
-        assert container.getPaddingBottom()==9+extra;
-        LinearLayout body=new LinearLayout();
-        BottomSearch.row(body);
-        Switch toggle=(Switch)body.getChildAt(0);
-        toggle.setChecked(false);
-        assert container.getPaddingBottom()==9;
-        toggle.setChecked(true);tree.frame();
-        assert container.getPaddingBottom()==9+extra;
+        assert container.getPaddingBottom()==9+extra && state.stacked;
+        Switch search=BottomSearch.searchToggle(root.getContext());
+        Switch stack=BottomSearch.stackToggle(root.getContext());
+        // Each control setting is independent of the search position.
+        search.setChecked(false);tree.frame();tree.top();
+        assert container.getPaddingBottom()==9 && state.stacked;
+        stack.setChecked(false);tree.frame();tree.top();
+        assert container.getPaddingBottom()==9 && !state.stacked;
+        search.setChecked(true);tree.frame();
+        assert container.getPaddingBottom()==9+extra && tree.bar.getY()==714 && !state.stacked;
+        stack.setChecked(true);tree.frame();
+        assert container.getPaddingBottom()==9+extra && tree.bar.getY()==714 && state.stacked;
         root.attach(false);
-        assert container.getPaddingBottom()==9;
+        assert container.getPaddingBottom()==9 && !state.stacked;
         root.attach(true);tree.frame();
-        assert container.getPaddingBottom()==9+extra;
+        assert container.getPaddingBottom()==9+extra && state.stacked;
         // Insets can be rewritten by Maps while the bottom bar is active.
         container.setPadding(6,7,8,13);
         tree.frame();
         assert container.getPaddingBottom()==13+extra;
         BottomSearch.state(root,false);
-        assert container.getPaddingBottom()==13;
+        assert container.getPaddingBottom()==13 && !state.stacked;
         assert container.getPaddingLeft()==6 && container.getPaddingRight()==8 && container.getPaddingTop()==7;
+        assert initial.writes==2;
+        // Re-enter home after a search, then bind a newly composed model.
+        tree.home();assert state.stacked;
+        ControlsState recreated=new ControlsState();
+        BottomSearch.bindControls(root,recreated);tree.frame();
+        assert !state.stacked && recreated.stacked;
+        BottomSearch.state(root,false);
+        assert !recreated.stacked && container.getPaddingBottom()==13;
         assert root.listeners.isEmpty() && root.callbacks.draws.isEmpty() && Context.prefs.listeners.isEmpty();
+        // Binding after the first home frame must pick up its existing value.
+        PhoneLayoutTest late=new PhoneLayoutTest();
+        late.locate.show=late.directions.show=late.compass.show=false;
+        late.root.add(0x7f0b05f3,0,0,400,860).add(15,0,0,400,860);
+        late.home();
+        ControlsState lateState=new ControlsState();
+        BottomSearch.bindControls(late.root,lateState);
+        assert lateState.stacked && lateState.writes==1;
+        BottomSearch.state(late.root,false);
+        assert !lateState.stacked;
+        assert late.root.listeners.isEmpty() && late.root.callbacks.draws.isEmpty() && Context.prefs.listeners.isEmpty();
     }
     public static void main(String[] args){
+        Context context=new Context();
+        assert BottomSearch.searchToggle(context).checked && BottomSearch.stackToggle(context).checked;
+        BottomSearch.stackToggle(context).setChecked(false);
+        assert BottomSearch.searchToggle(context).checked && !BottomSearch.stackToggle(context).checked;
+        BottomSearch.stackToggle(context).setChecked(true);
+        BottomSearch.searchToggle(context).setChecked(false);
+        assert !BottomSearch.searchToggle(context).checked && BottomSearch.stackToggle(context).checked;
+        BottomSearch.searchToggle(context).setChecked(true);
+        assert "Bottom search bar, Stack map buttons".equals(BottomSearch.sectionSummary("ui",null));
+        assert "Bottom search bar, Stack map buttons, Black theme".equals(BottomSearch.sectionSummary("ui","Black theme"));
+        assert "Proxy".equals(BottomSearch.sectionSummary("misc","Proxy"));
+        assert BottomSearch.sectionSummary("hide",null)==null;
         new PhoneLayoutTest().run();
         feedback();
         modern();
-        System.out.println("Passed phone, wide display, touch bounds, editor, IME, results, sheet, switches, lifecycle, native control bounds and modern padding");
+        System.out.println("Passed phone, wide display, nested taps, editor, IME, results, sheet, independent switches, lifecycle, legacy stack, Compose state and padding");
     }
 }
 
@@ -317,12 +412,12 @@ class Context {
 }
 class SharedPreferences {
     interface OnSharedPreferenceChangeListener{void onSharedPreferenceChanged(SharedPreferences p,String k);}
-    Set<OnSharedPreferenceChangeListener>listeners=new HashSet<>(); Boolean value;
+    Set<OnSharedPreferenceChangeListener>listeners=new HashSet<>(); Map<String,Boolean> values=new HashMap<>();
     void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){listeners.add(l);}
     void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){listeners.remove(l);}
-    boolean getBoolean(String k,boolean d){return value==null?d:value;}
+    boolean getBoolean(String k,boolean d){return values.getOrDefault(k,d);}
     SharedPreferences edit(){return this;}
-    SharedPreferences putBoolean(String k,boolean v){value=v;for(var l:listeners)l.onSharedPreferenceChanged(this,k);return this;}
+    SharedPreferences putBoolean(String k,boolean v){values.put(k,v);for(var l:listeners)l.onSharedPreferenceChanged(this,k);return this;}
     void apply(){}
 }
 class WindowInsets {

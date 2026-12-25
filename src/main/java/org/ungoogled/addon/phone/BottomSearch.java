@@ -3,14 +3,11 @@ package org.ungoogled.addon.phone;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
-import android.widget.LinearLayout;
 import android.widget.Switch;
-import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.util.WeakHashMap;
 
@@ -19,33 +16,61 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         ViewTreeObserver.OnGlobalLayoutListener, View.OnAttachStateChangeListener,
         SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String KEY = "bottomSearch";
+    private static final String STACK_KEY = "stackButtons";
     private static final int SEARCH = 0x7f0b0a2e;
     private static final int SHORTCUTS = 0x7f0b0161;
     private static final WeakHashMap<ViewGroup, WeakReference<BottomSearch>> active = new WeakHashMap<>();
+    // Maps can bind the controls before or after committing the home screen.
+    private static final WeakHashMap<ViewGroup, WeakReference<Object>> states = new WeakHashMap<>();
 
     private static SharedPreferences settings(Context context) {
         return context.getSharedPreferences("maps_phone_layout", Context.MODE_PRIVATE);
     }
 
-    public static void row(LinearLayout body) {
-        Context context = body.getContext();
+    // The companion hides a section if none of its own patches supplied a summary.
+    public static String sectionSummary(String key, String summary) {
+        if (!"ui".equals(key)) return summary;
+        String options = "Bottom search bar, Stack map buttons";
+        return summary == null || summary.isEmpty() ? options : options + ", " + summary;
+    }
+
+    public static Switch searchToggle(Context context) {
+        return toggle(context, KEY);
+    }
+
+    public static Switch stackToggle(Context context) {
+        return toggle(context, STACK_KEY);
+    }
+
+    private static Switch toggle(Context context, String key) {
         SharedPreferences prefs = settings(context);
         Switch toggle = new Switch(context);
-        float density = context.getResources().getDisplayMetrics().density;
-        int pad = Math.round(20 * density);
-        toggle.setText("Bottom search bar and shortcuts");
-        toggle.setTextSize(16);
-        toggle.setGravity(Gravity.CENTER_VERTICAL);
-        toggle.setPadding(pad, pad / 2, pad, pad / 2);
-        toggle.setSwitchPadding(pad / 2);
-        toggle.setMinHeight(3 * pad);
-        if (body.getChildAt(0) instanceof LinearLayout) {
-            View label = ((LinearLayout) body.getChildAt(0)).getChildAt(0);
-            if (label instanceof TextView) toggle.setTextColor(((TextView) label).getTextColors());
-        }
-        toggle.setChecked(prefs.getBoolean(KEY, true));
-        toggle.setOnCheckedChangeListener((button, value) -> prefs.edit().putBoolean(KEY, value).apply());
-        body.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+        toggle.setChecked(prefs.getBoolean(key, true));
+        toggle.setOnCheckedChangeListener((button, value) -> prefs.edit().putBoolean(key, value).apply());
+        return toggle;
+    }
+
+    // Replaced by the patch with a write to Maps' own Compose MutableState.
+    private static void publish(Object state, boolean value) {}
+
+    public static void bindControls(ViewGroup root, Object state) {
+        WeakReference<Object> prior = states.get(root);
+        Object old = prior == null ? null : prior.get();
+        if (old == state) return;
+        WeakReference<BottomSearch> ref = active.get(root);
+        BottomSearch owner = ref == null ? null : ref.get();
+        boolean stacked = owner != null && owner.stacked;
+        if (old != null && stacked) publish(old, false);
+        states.put(root, new WeakReference<>(state));
+        if (stacked) publish(state, true);
+    }
+
+    private void stack(boolean value) {
+        if (stacked == value) return;
+        stacked = value;
+        WeakReference<Object> ref = states.get(root);
+        Object state = ref == null ? null : ref.get();
+        if (state != null) publish(state, value);
     }
 
     // Called during the native screen transition, before Maps builds animations.
@@ -87,9 +112,10 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
 
     private final ViewGroup root;
     private final SharedPreferences prefs;
-    private final Shift bar, shortcuts, directions, location;
-    private final View sheetHost, overlay, secondaryOverlay, footer, compass, nav;
+    private final Shift bar, shortcuts, directions, location, tools;
+    private final View sheetHost, overlay, secondaryOverlay, footer, weather, nav;
     private final ViewGroup controls;
+    private boolean bottomSearch, stackButtons, stacked;
     private int nativePadding, appliedPadding = -1;
     private final int[] position = new int[2];
     private View sheet, tabs, bottomNav;
@@ -109,7 +135,8 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         overlay = child(0x7f0b0195);
         secondaryOverlay = child(0x7f0b0a43);
         footer = child(0x7f0b044f);
-        compass = child(0x7f0b024e);
+        tools = new Shift(child(0x7f0b024e));
+        weather = tools.view == null ? null : tools.view.findViewById(0x7f0b0d60);
         nav = child(0x7f0b069e);
     }
 
@@ -123,7 +150,7 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
 
     @Override public void onViewAttachedToWindow(View v) {
         prefs.registerOnSharedPreferenceChangeListener(this);
-        watch(prefs.getBoolean(KEY, true));
+        watch(true);
     }
 
     @Override public void onViewDetachedFromWindow(View v) {
@@ -132,7 +159,7 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-        if (KEY.equals(key)) watch(p.getBoolean(KEY, true));
+        if (key == null || KEY.equals(key) || STACK_KEY.equals(key)) watch(true);
     }
 
     private void watch(boolean enabled) {
@@ -143,7 +170,9 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         observer = null;
         sheet = tabs = bottomNav = null;
         reset();
-        if (enabled && bar.view != null && root.isAttachedToWindow()) {
+        bottomSearch = enabled && prefs.getBoolean(KEY, true);
+        stackButtons = enabled && prefs.getBoolean(STACK_KEY, true);
+        if ((bottomSearch || stackButtons) && bar.view != null && root.isAttachedToWindow()) {
             observer = root.getViewTreeObserver();
             observer.addOnGlobalLayoutListener(this);
             observer.addOnPreDrawListener(this);
@@ -191,6 +220,8 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
         shortcuts.set(0);
         directions.set(0);
         location.set(0);
+        tools.set(0);
+        stack(false);
         reserveControls(0);
     }
 
@@ -261,13 +292,13 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
             top = Math.min(top, shortcuts.view.getTop());
             bottom = Math.max(bottom, shortcuts.view.getBottom());
         }
-        int delta = limit - gap - bottom;
-        if (delta <= 0 || top + delta < height / 3) return false;
-
-        // The shared controls host replaces the individual buttons on some builds.
-        // Allow room between the original header and the row for two pairs of buttons.
         boolean grouped = visible(controls) && controls.getChildCount() != 0;
-        if (grouped && top + delta - gap - bottom < 32 * gap) return false;
+        int delta = bottomSearch ? limit - gap - bottom : 0;
+        if (delta <= 0 || top + delta < height / 3 ||
+                (grouped && top + delta - gap - bottom < 32 * gap)) delta = 0;
+        int reserve = delta == 0 ? 0 : bottom - top + 2 * gap;
+        // A native column needs four touch targets, their gaps and outer margins.
+        boolean room = limit - reserve - bottom >= 32 * gap;
 
         // Legacy layouts position location and directions as individual views.
         int end = 0, start = height;
@@ -280,11 +311,19 @@ public final class BottomSearch implements ViewTreeObserver.OnPreDrawListener,
             end = Math.max(end, location.bottom());
             start = Math.min(start, location.top());
         }
-        int lift = Math.min(0, top + delta - gap - end);
-        int clear = visible(compass) ? Math.round(compass.getY()) + compass.getHeight() : root.getPaddingTop();
+        int lift = delta == 0 ? 0 : Math.min(0, top + delta - gap - end);
+        boolean hasTools = visible(tools.view);
+        int clear = hasTools ? tools.bottom() : root.getPaddingTop();
         if (lift < 0 && start + lift < clear + gap) return false;
 
-        reserveControls(grouped ? bottom - top + 2 * gap : 0);
+        // Move the whole legacy container, preserving taps inside its bounds.
+        int drop = 0;
+        if (stackButtons && !grouped && hasTools && !visible(weather) && (dir || loc)) {
+            drop = Math.max(0, start + lift - gap - clear);
+        }
+        tools.set(drop);
+        reserveControls(grouped ? reserve : 0);
+        stack(grouped && stackButtons && room);
         directions.set(dir ? lift : 0);
         location.set(loc ? lift : 0);
         shortcuts.set(chips ? delta : 0);

@@ -1,6 +1,10 @@
 package maps.androidauto.addon.patch
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.util.smali.ExternalLabel
+import app.morphe.patcher.util.proxy.mutableTypes.MutableField.Companion.toMutable
+import com.android.tools.smali.dexlib2.immutable.ImmutableField
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
@@ -11,13 +15,14 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 import java.util.function.Supplier
 
 private const val PHONE = "Lorg/ungoogled/addon/phone/BottomSearch;"
+private const val CUSTOM_UI = "Lorg/ungoogled/ui/CustomizationActivity;"
 private const val MAIN_LAYOUT = "Lcom/google/android/apps/gmm/base/layout/MainLayout;"
 
 @Suppress("unused")
 val bottomSearchPatch = bytecodePatch(
     name = "Bottom search bar and shortcuts",
     description = "Moves the phone's search bar and shortcuts below the map controls. " +
-        "Search and results keep their normal layout. Toggle it in Customization if installed.",
+        "Stack the four map buttons on the lower right. Change either setting in Customization → UI.",
     default = false,
 ) {
     compatibleWith(mapsCompatibility)
@@ -49,6 +54,123 @@ val bottomSearchPatch = bytecodePatch(
         }
         guardHeader("Lobh;", "b(Landroid/view/View;)Landroid/graphics/Rect;", "Landroid/view/View;", 2)
         guardHeader("Lnyq;", "c(Loba;Z)I", "Landroid/view/ViewGroup;", 1)
+
+        // The modern layout is one ComposeView. Move the actual tools composable between
+        // slots so semantics, ripple bounds, touch handling and Maps' own visibility follow it.
+        fun exact(owner: String, signature: String) = mutableClassDefBy(owner).methods.singleOrNull {
+            it.name + "(" + it.parameterTypes.joinToString("") + ")" + it.returnType == signature
+        } ?: throw PatchException("Maps phone controls changed: $owner->$signature")
+
+        fun requireLayout(ok: Boolean) {
+            if (!ok) throw PatchException("Unexpected Maps button layout. Use Maps 26.44.06.1006895251.")
+        }
+        fun List<com.android.tools.smali.dexlib2.iface.instruction.Instruction>.referenceAt(index: Int) =
+            (getOrNull(index) as? ReferenceInstruction)?.reference?.toString()
+
+        // One observable flag per native model, initially false. Reuse the model's
+        // structural equality policy and its exact snapshot state constructor.
+        val model = mutableClassDefBy("Lorb;")
+        val constructor = model.methods.single { it.name == "<init>" }
+        val init = constructor.implementation!!
+        val original = init.instructions.toList()
+        val stateField = "Lorb;->phoneStack:Ldzc;"
+        requireLayout(init.registerCount == 25 && original.size == 198 &&
+            original.referenceAt(194) == "Ldzm;" &&
+            original.referenceAt(195) == "Lebe;-><init>(Ljava/lang/Object;Lebf;)V" &&
+            original.referenceAt(196) == "Lorb;->m:Ldzc;" &&
+            original.last().opcode == Opcode.RETURN_VOID &&
+            model.fields.none { it.name == "phoneStack" })
+        model.fields.add(ImmutableField("Lorb;", "phoneStack", "Ldzc;", 17, null, emptySet(), emptySet()).toMutable())
+        constructor.addInstructions(197, """
+            sget-object v2, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;
+            new-instance v0, Ldzm;
+            invoke-direct {v0, v2, v1}, Lebe;-><init>(Ljava/lang/Object;Lebf;)V
+            iput-object v0, v14, $stateField
+        """)
+        // H refreshes the controls' bounds. Bind the same model used for those bounds.
+        val refresh = exact(MAIN_LAYOUT, "H()V")
+        val bounds = refresh.implementation!!.instructions.toList()
+        requireLayout(refresh.implementation!!.registerCount == 18 &&
+            bounds.referenceAt(61) == "Lovd;->c()Lorb;" &&
+            bounds.referenceAt(63) == "Lorb;->j:Ldzc;" &&
+            (bounds[63] as? TwoRegisterInstruction)?.registerB == 4)
+        refresh.addInstructions(63, """
+            move-object/from16 v8, p0
+            iget-object v9, v4, $stateField
+            invoke-static {v8, v9}, $PHONE->bindControls(Landroid/view/ViewGroup;Ljava/lang/Object;)V
+        """)
+        val publish = exact(PHONE, "publish(Ljava/lang/Object;Z)V")
+        requireLayout(publish.implementation!!.instructions.single().opcode == Opcode.RETURN_VOID)
+        publish.addInstructions(0, """
+            check-cast p0, Ldzc;
+            invoke-static {p1}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;
+            move-result-object p1
+            invoke-interface {p0, p1}, Ldzc;->b(Ljava/lang/Object;)V
+        """)
+
+        fun readStack(modelReg: Int, temp: Int) = """
+            iget-object v$temp, v$modelReg, $stateField
+            invoke-interface {v$temp}, Lebi;->a()Ljava/lang/Object;
+            move-result-object v$temp
+            check-cast v$temp, Ljava/lang/Boolean;
+            invoke-virtual {v$temp}, Ljava/lang/Boolean;->booleanValue()Z
+            move-result v$temp
+        """
+        val tools = "t(Lorb;Ldxl;I)V"
+        val pair = "a(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+        // Each conditional child has a balanced Compose group, including the empty case.
+        fun topSlot(owner: String, at: Int, vm: Int, composer: Int, flags: Int, temp: Int, key: Int) {
+            val method = exact(owner, pair)
+            val body = method.implementation!!.instructions.toList()
+            val draw = body.getOrNull(at) as? Instruction35c
+            requireLayout(draw?.opcode == Opcode.INVOKE_STATIC &&
+                draw.reference.toString() == "Lkao;->$tools" && draw.registerC == vm &&
+                draw.registerD == composer && draw.registerE == flags &&
+                body.referenceAt(at + 1) == "Ldxl;->o()V")
+            method.addInstructions(at + 1, "invoke-interface {v$composer}, Ldxl;->r()V")
+            val end = method.implementation!!.instructions[at + 1]
+            method.addInstructionsWithLabels(at, """
+                const v$temp, $key
+                invoke-interface {v$composer, v$temp}, Ldxl;->D(I)V
+                ${readStack(vm, temp)}
+                if-nez v$temp, :end_group
+            """, ExternalLabel("end_group", end))
+        }
+        topSlot("Lora;", 63, 0, 1, 13, 2, 0x247b001)
+        topSlot("Loqz;", 57, 2, 0, 11, 12, 0x247b002)
+
+        // Only the map controls branch of this shared lambda. v1 holds the available
+        // height in dp for optional actions. Reserve the tools height and column gap.
+        val lower = exact("Lbxp;", "a(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+        val column = lower.implementation!!.instructions.toList()
+        requireLayout(lower.implementation!!.registerCount == 40 &&
+            column.referenceAt(125) == "Lorb;" && column.referenceAt(126) == "Lorb;->d:Lorz;" &&
+            (column[126] as? TwoRegisterInstruction)?.registerB == 12 &&
+            (column[126] as? TwoRegisterInstruction)?.registerA == 3)
+        lower.addInstructions(126, "invoke-interface {v2}, Ldxl;->r()V")
+        val endColumnGroup = lower.implementation!!.instructions[126]
+        lower.addInstructionsWithLabels(126, """
+            const v3, 0x247b003
+            invoke-interface {v2, v3}, Ldxl;->D(I)V
+            ${readStack(12, 3)}
+            if-eqz v3, :end_group
+            invoke-static {v12, v2, v13}, Lkao;->$tools
+            const v3, 0x43000000
+            sub-float/2addr v1, v3
+        """, ExternalLabel("end_group", endColumnGroup))
+
+        // The bottom column already supplies the right inset. Remove the top slot's
+        // extra end padding only when stacking, leaving the button spacing intact.
+        val buttons = exact("Lkao;", tools)
+        val padding = buttons.implementation!!.instructions.toList()
+        requireLayout(buttons.implementation!!.registerCount == 20 &&
+            padding.referenceAt(37) == "Lcpr;-><init>(FFFF)V" &&
+            (padding[37] as? Instruction35c)?.registerF == 4)
+        buttons.addInstructionsWithLabels(37, """
+            ${readStack(0, 6)}
+            if-eqz v6, :native_padding
+            const/4 v4, 0x0
+        """, ExternalLabel("native_padding", padding[37]))
 
         // MainLayout.onCreateAnimations commits the incoming screen here. HomeFragment
         // builds the transition with itself as owner. Search, results and guidance do not.
@@ -83,17 +205,40 @@ val bottomSearchPatch = bytecodePatch(
 
     finalize {
         // The Morphe selection also works alone. No car extension or settings page needed.
-        val customization = mutableClassDefByOrNull("Lorg/ungoogled/ui/CustomizationActivity;")
+        val customization = mutableClassDefByOrNull(CUSTOM_UI)
         if (customization != null) {
-            val page = customization.methods.singleOrNull {
-                it.name == "buildMainPage" && it.parameterTypes.joinToString("") == "Landroid/widget/LinearLayout;" &&
-                    it.returnType == "V"
-            } ?: throw PatchException("Customization main page changed")
-            val ins = page.implementation!!.instructions
-            val exit = ins.indices.singleOrNull { ins[it].opcode == Opcode.RETURN_VOID }
-                ?: throw PatchException("Customization layout changed")
-            page.addInstructions(exit,
-                "invoke-static/range {p1 .. p1}, ${PHONE}->row(Landroid/widget/LinearLayout;)V")
+            fun find(signature: String) = customization.methods.singleOrNull {
+                it.name + "(" + it.parameterTypes.joinToString("") + ")" + it.returnType == signature &&
+                    it.accessFlags and 8 == 0 && it.implementation != null
+            } ?: throw PatchException("Customization layout changed: $signature")
+
+            val page = find("buildUiPage(Landroid/widget/LinearLayout;)V")
+            val section = find("section(Landroid/widget/LinearLayout;Ljava/lang/String;Ljava/lang/String;)V")
+            val toggle = "toggleRow(Ljava/lang/String;Ljava/lang/String;Landroid/widget/Switch;)Landroid/view/View;"
+            // At method entry v0..v2 are free locals. The native renderer is private.
+            if (page.implementation!!.registerCount !in 5..16 || find(toggle).accessFlags and 2 == 0) {
+                throw PatchException("Unsupported UI toggle layout")
+            }
+            fun row(factory: String, title: String, description: String) = """
+                invoke-static/range {p0 .. p0}, ${PHONE}->${factory}(Landroid/content/Context;)Landroid/widget/Switch;
+                move-result-object v0
+                const-string v1, "$title"
+                const-string v2, "$description"
+                invoke-direct {p0, v1, v2, v0}, ${CUSTOM_UI}->$toggle
+                move-result-object v1
+                invoke-virtual {p1, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
+            """
+            page.addInstructions(0,
+                row("searchToggle", "Bottom search bar",
+                    "Move search and shortcuts to the bottom of the phone map. Turn off to keep them at the top.") +
+                row("stackToggle", "Stack map buttons",
+                    "Keep Layers and the compass above My Location and Directions on the home map."))
+            // Run before section's null check so the UI page is reachable even if
+            // the user selected no theme or shape patches.
+            section.addInstructions(0, """
+                invoke-static/range {p2 .. p3}, ${PHONE}->sectionSummary(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                move-result-object p3
+            """)
         }
     }
 }
