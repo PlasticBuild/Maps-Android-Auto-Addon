@@ -3,6 +3,10 @@
 // BottomSearchCheck maps.apk [absent]
 import com.android.tools.smali.dexlib2.DexFileFactory;
 import com.android.tools.smali.dexlib2.Opcodes;
+import com.android.tools.smali.dexlib2.analysis.ClassPath;
+import com.android.tools.smali.dexlib2.analysis.MethodAnalyzer;
+import com.android.tools.smali.dexlib2.analysis.RegisterType;
+import com.android.tools.smali.dexlib2.iface.Method;
 import com.android.tools.smali.dexlib2.iface.instruction.*;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import java.io.File;
@@ -88,6 +92,28 @@ class BottomSearchCheck {
                 "Wrong stack guard at " + action);
     }
 
+    // Follow both paths through the native layout code. Merely checking the
+    // inserted instructions missed the 0.2.20 startup failure: a state object
+    // reached four ADD_FLOAT instructions in place of the original literal 0.
+    private static void checkMeasurements(Method method) throws Exception {
+        var analysis = new MethodAnalyzer(new ClassPath(), method, null, false);
+        if (analysis.getAnalysisException() != null) throw analysis.getAnalysisException();
+        int measurements = 0;
+        for (var step : analysis.getAnalyzedInstructions()) {
+            if (step.getInstruction().getOpcode() != ADD_FLOAT) continue;
+            var sum = (ThreeRegisterInstruction) step.getInstruction();
+            var number = step.getPreInstructionRegisterType(sum.getRegisterB());
+            var offset = step.getPreInstructionRegisterType(sum.getRegisterC());
+            // dexlib2 represents the untyped const/4 zero as NULL.
+            require(number.category == RegisterType.FLOAT && sum.getRegisterC() == 9 &&
+                    offset.category == RegisterType.NULL,
+                    "Invalid Maps measurement at ADD_FLOAT #" + step.getInstructionIndex()
+                    + ", expected float plus literal zero, found " + number + " and " + offset);
+            measurements++;
+        }
+        require(measurements == 4, "Unexpected Maps measurement count");
+    }
+
     private static void controls(String caller, int registers, List<Instruction> code, boolean enabled) {
         boolean restart = caller.equals("Loqv;" + LAMBDA);
         int state = unique(code, MODEL, enabled && !restart);
@@ -110,9 +136,9 @@ class BottomSearchCheck {
                 require(registers(code.get(bind - 2), 8, registers - 1)
                         && code.get(bind - 2).getOpcode() == MOVE_OBJECT_FROM16
                         && state == bind - 1 && code.get(state).getOpcode() == IGET_OBJECT
-                        && registers(code.get(state), 9, 4)
+                        && registers(code.get(state), 10, 4)
                         && call.getOpcode() == INVOKE_STATIC && call instanceof FiveRegisterInstruction args
-                        && args.getRegisterCount() == 2 && args.getRegisterC() == 8 && args.getRegisterD() == 9,
+                        && args.getRegisterCount() == 2 && args.getRegisterC() == 8 && args.getRegisterD() == 10,
                         "Expected bindControls(root, model.phoneStack)");
             }
             Instruction next = code.get(enabled ? bind + 1 : 63);
@@ -230,6 +256,7 @@ class BottomSearchCheck {
                     var body = method.getImplementation();
                     if (body == null) continue;
                     String caller = method.toString();
+                    if (caller.equals(LAYOUT)) checkMeasurements(method);
                     if (CONTROLS.contains(caller)) {
                         require(checked.add(caller), "Duplicate controls method " + caller);
                         List<Instruction> code = new ArrayList<>();

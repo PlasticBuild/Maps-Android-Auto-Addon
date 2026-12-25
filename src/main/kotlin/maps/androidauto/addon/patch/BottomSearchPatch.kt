@@ -9,6 +9,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
@@ -90,14 +91,29 @@ val bottomSearchPatch = bytecodePatch(
         // H refreshes the controls' bounds. Bind the same model used for those bounds.
         val refresh = exact(MAIN_LAYOUT, "H()V")
         val bounds = refresh.implementation!!.instructions.toList()
+        // v9 holds the zero used by four ADD_FLOAT instructions much later in H.
+        // Only borrow registers reset by Maps before the next branch. Check the
+        // entire straight-line continuation so a changed build fails at patch time.
+        val readBounds = bounds.getOrNull(63) as? TwoRegisterInstruction
+        val update = bounds.getOrNull(64) as? Instruction35c
+        fun resets(index: Int, register: Int): Boolean {
+            val ins = bounds.getOrNull(index) as? OneRegisterInstruction ?: return false
+            return ins.opcode == Opcode.CONST_4 && ins.registerA == register
+        }
         requireLayout(refresh.implementation!!.registerCount == 18 &&
             bounds.referenceAt(61) == "Lovd;->c()Lorb;" &&
+            bounds[62].opcode == Opcode.MOVE_RESULT_OBJECT &&
+            (bounds[62] as? OneRegisterInstruction)?.registerA == 4 &&
+            readBounds?.opcode == Opcode.IGET_OBJECT && readBounds.registerA == 4 && readBounds.registerB == 4 &&
             bounds.referenceAt(63) == "Lorb;->j:Ldzc;" &&
-            (bounds[63] as? TwoRegisterInstruction)?.registerB == 4)
+            update?.opcode == Opcode.INVOKE_INTERFACE && update.registerCount == 2 &&
+            update.registerC == 4 && update.registerD == 5 &&
+            bounds.referenceAt(64) == "Ldzc;->b(Ljava/lang/Object;)V" &&
+            resets(65, 4) && resets(66, 5) && resets(67, 8) && resets(68, 10))
         refresh.addInstructions(63, """
             move-object/from16 v8, p0
-            iget-object v9, v4, $stateField
-            invoke-static {v8, v9}, $PHONE->bindControls(Landroid/view/ViewGroup;Ljava/lang/Object;)V
+            iget-object v10, v4, $stateField
+            invoke-static {v8, v10}, $PHONE->bindControls(Landroid/view/ViewGroup;Ljava/lang/Object;)V
         """)
         val publish = exact(PHONE, "publish(Ljava/lang/Object;Z)V")
         requireLayout(publish.implementation!!.instructions.single().opcode == Opcode.RETURN_VOID)
@@ -185,7 +201,7 @@ val bottomSearchPatch = bytecodePatch(
         } ?: throw PatchException("Cannot identify the Maps screen owner")
         val put = code[at] as TwoRegisterInstruction
         val weak = code.getOrNull(at - 3) as? Instruction35c
-        val cast = code.getOrNull(at - 1) as? com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+        val cast = code.getOrNull(at - 1) as? OneRegisterInstruction
         val next = code.getOrNull(at + 1) as? TwoRegisterInstruction
         // The WeakReference temporary must be dead, and its constructor must use p1.
         if (transition.implementation!!.registerCount != 16 || put.registerA != 12 || put.registerB != 13 ||

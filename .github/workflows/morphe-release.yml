@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.20'
-          SHA256: '296826075feeb5e74f54cca2935c7f615f3c953b7573e8ea0ab2db545437177d'
-          NOTES: 'Stack Layers, compass, My Location and Directions on the lower right of the phone map. Customize the button stack and bottom search bar separately in Maps under Customization → UI. Refresh this source and repatch original Maps 26.44.06.1006895251 with Bottom search bar and shortcuts plus the companion Customization screen. Android Auto and Yahoo Mail are unchanged. Tested with Morphe and simulated layouts. Physical phone testing is pending.'
+          VERSION: '0.2.21'
+          SHA256: '4b503565213cce072fab1122bd77d096885026402643a23c92ff17c6a2c8fd9a'
+          NOTES: 'Fixes a startup crash introduced by the phone layout patch in 0.2.20. In Morphe, refresh this source and repatch the original Maps 26.44.06.1006895251 with the same options and signing key. Install over the affected build. Both Customization → UI switches and the lower-right button stack remain available. Android Auto and Yahoo Mail are unchanged. Verified with Morphe and DEX regression tests. Physical phone testing is pending.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
