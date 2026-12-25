@@ -18,9 +18,9 @@ jobs:
       - name: Publish verified combined patch bundle
         env:
           # Bump these together with the tested MPP. Never expose an unverified download to Manager.
-          VERSION: '0.2.15'
-          SHA256: 'cf6ea46b96f21e5002c49cebf63ab5b5b33956ac7e5e4df1114e08acdfaf0e0c'
-          NOTES: 'Hide deal summaries removes retailer cards above opened messages. In Morphe Expert mode, tap the gear beside Customize message navigation to choose the next message, previous message, folder or Yahoo default. Repatch Yahoo Mail 26.49.3 to apply. All 11 Yahoo patches passed patching and bytecode checks on builds 2005680 and 2005690. Signed-in device testing is pending. Maps patches are unchanged.'
+          VERSION: '0.2.16'
+          SHA256: '2e49151fc5f869a41bdc9f9c3dbc86b06a676089017f8c7f2bafcf4eea96c912'
+          NOTES: 'Yahoo Mail adds Emails to Myself, local domain blocking and reply reminders. Maps adds Inspect native incident alerts, an optional in-memory diagnostic for phone and Android Auto. It does not restore missing reports or change privacy settings. Repatch the original app to use new options. Device testing pending.'
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

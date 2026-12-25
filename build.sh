@@ -19,9 +19,9 @@ mkdir -p "$build_dir"/{patch-java,patch-dex,car-java,car-dex,compile-only} dist
 # Use the JDK's core classes when compiling with ECJ and Android's framework classes for Android APIs.
 python3 - "$android_jar" "$build_dir/framework.jar" <<'PY'
 import sys
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_STORED, ZipFile
 
-with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) as framework:
+with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_STORED) as framework:
     for name in original.namelist():
         if name.endswith(".class") and not name.startswith(("java/", "javax/", "org/w3c/", "org/xml/", "module-info")):
             framework.writestr(name, original.read(name))
@@ -36,14 +36,23 @@ java -jar "$ecj_jar" -17 -proc:none -nowarn -classpath "$build_dir/framework.jar
 java -jar "$ecj_jar" -17 -proc:none -nowarn -classpath "$build_dir/framework.jar:$build_dir/compile-only" \
     -d "$build_dir/car-java" src/main/java/org/ungoogled/addon/androidauto/*.java
 
+# The combined build stages Yahoo separately so its runtime cannot enter Maps.
+if [[ -d yahoo-java ]]; then
+    mkdir -p "$build_dir"/{mail-java,mail-dex}
+    java -jar "$ecj_jar" -17 -proc:none -nowarn -classpath "$build_dir/framework.jar" \
+        -d "$build_dir/mail-java" yahoo-java/*.java
+fi
+
 python3 - "$build_dir" <<'PY'
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 build = Path(sys.argv[1])
-for component in ("patch", "car"):
+for component in ("patch", "car", "mail"):
     classes = build / f"{component}-java"
+    if not classes.is_dir():
+        continue
     with ZipFile(build / f"{component}.jar", "w", ZIP_DEFLATED) as archive:
         for path in sorted(classes.rglob("*.class")):
             archive.write(path, path.relative_to(classes))
@@ -53,6 +62,10 @@ java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 26 --lib "$android_jar" \
     --classpath "$morphe_jar" --output "$build_dir/patch-dex" "$build_dir/patch.jar"
 java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 29 --lib "$(dirname "$(dirname "$(realpath "$(command -v java)")")")" --lib "$android_jar" \
     --classpath "$build_dir/compile-only" --output "$build_dir/car-dex" "$build_dir/car.jar"
+if [[ -f "$build_dir/mail.jar" ]]; then
+    java -cp "$d8_jar" com.android.tools.r8.D8 --min-api 24 --lib "$(dirname "$(dirname "$(realpath "$(command -v java)")")")" --lib "$android_jar" \
+        --output "$build_dir/mail-dex" "$build_dir/mail.jar"
+fi
 
 python3 - "$build_dir" <<'PY'
 import sys
@@ -81,6 +94,8 @@ with ZipFile(bundle, "w", ZIP_DEFLATED) as archive:
             archive.write(path, path.relative_to(classes))
     archive.write(build / "patch-dex/classes.dex", "classes.dex")
     archive.write(build / "car-dex/classes.dex", "extensions/maps-android-auto-addon.mpe")
+    if (build / "mail-dex/classes.dex").exists():
+        archive.write(build / "mail-dex/classes.dex", "extensions/yahoo-mail-tools.mpe")
     archive.write("LICENSE")
     archive.write("NOTICE")
 print(bundle)

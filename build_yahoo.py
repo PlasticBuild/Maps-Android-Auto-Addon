@@ -36,9 +36,11 @@ def prepare(root, work):
             if name.endswith("yahoomail/shared/Constants.kt"):
                 data = data.replace(b"ApkFileType.APKS", b"ApkFileType.APK").replace(b"            AppTarget(version = null, isExperimental = true),", b"")
             dest.write_bytes(data)
-    shutil.copy(root / "yahoo" / "YahooInbox.kt", directory)
+    for patch in (root / "yahoo").glob("*.kt"):
+        shutil.copy(patch, directory)
+    shutil.copytree(root / "yahoo/java", work / "yahoo-java")
     script = (root / "build.sh").read_text()
-    for old, new in [("0.2.11", "0.2.15"), ("Maps Android Auto add-on", "Maps and Yahoo Mail"),
+    for old, new in [("0.2.11", "0.2.16"), ("Maps Android Auto add-on", "Maps and Yahoo Mail"),
                      ("Optional Android Auto navigation for Google Maps", "Maps Android Auto and Yahoo Mail patches")]:
         if old not in script:
             raise ValueError("Recheck Maps build script before combining")
@@ -64,6 +66,8 @@ if __name__ == "__main__":
             subprocess.run(["bash", work / "build.sh", *sys.argv[1:]], check=True)
             bundle, = (work / "dist").glob("*.mpp")
             with zipfile.ZipFile(bundle) as z:
+                if not z.read("extensions/yahoo-mail-tools.mpe").startswith(b"dex\n"):
+                    raise ValueError("Invalid Yahoo runtime")
                 for suffix in ("Yahoo_HideAdsPatchKt", "Yahoo_BlockTrackingPatchKt", "Yahoo_RemovePermissionsPatchKt", "Yahoo_HideRatingPromptsPatchKt", "YahooInboxKt", "NativeNavigationPatchKt"):
                     if not any(n.endswith("/" + suffix + ".class") for n in z.namelist()):
                         raise ValueError(suffix)

@@ -361,3 +361,122 @@ val yahooNavigationPatch = bytecodePatch(
         method.replaceInstruction(index, "const/16 v$reg, $id")
     }
 }
+
+// The merged folder list feeds rows, the message pager and multi-select. Filter
+// this projection before de-duplication, leaving the backing mailbox untouched.
+internal fun BytecodePatchContext.installDomainFilter() {
+    val source = itemType("coremail/contextualstates/", "EmailDataSrcContextualState(folderId=")
+    val message = itemType("emaillist/", "MessageItem(mailboxYid=")
+    val thread = itemType("emaillist/", "ConversationItem(mailboxYid=")
+    val recipients = itemType("coremail/state/", "MessageRecipients(fromList=")
+    val contact = itemType("coremail/state/", "MessageRecipient(email=")
+    val list = "Ljava/util/List;"
+    // Resolve the first flag after isSentByMe in the generated data class.
+    val own = classesIn(message).single().methods.single { it.name == "toString" }
+        .implementation!!.instructions.toList().dropWhile {
+            (it.ref() as? StringReference)?.string != ", isSentByMe="
+        }.firstOrNull { it.opcode == Opcode.IGET_BOOLEAN }?.ref() as? FieldReference
+        ?: throw PatchException("Yahoo Mail: missing self-sender flag")
+    fun requireFields(owner: String, vararg fields: Pair<String, String>) {
+        val actual = classesIn(owner).single().fields.associate { it.name to it.type }
+        if (fields.any { actual[it.first] != it.second })
+            throw PatchException("Yahoo Mail: changed domain filter model in $owner")
+    }
+    requireFields(source, "d" to list, "e" to list)
+    requireFields(message, "P" to recipients, own.name to "Z")
+    requireFields(thread, "Q" to list)
+    requireFields(recipients, "fromList" to list)
+    requireFields(contact, "email" to "Ljava/lang/String;")
+    val names = listOf(message, thread, contact).joinToString(",") {
+        it.substring(1, it.length - 1).replace('/', '.')
+    } + "," + own.name
+    val (method, index) = findSites("emaillist/", "inbox domain filter", 1) { m ->
+        if (m.returnType != "Ljava/util/ArrayList;" || m.parameterTypes.size != 3 ||
+            m.parameterTypes[0].toString() != source || m.accessFlags and 8 == 0) return@findSites emptyList()
+        val code = m.implementation?.instructions?.toList() ?: return@findSites emptyList()
+        if (code.none { (it.ref() as? FieldReference)?.name == "DEALS_INSIDE_TAG" }) return@findSites emptyList()
+        code.indices.filter { i ->
+            // v4 and v5 are overwritten on all paths, before use, by the
+            // ArrayList constructor and the first hasNext result respectively.
+            i >= 2 && i + 5 < code.size &&
+                (code[i - 1].ref() as? MethodReference)?.definingClass == "Ljava/util/HashSet;" &&
+                code[i].opcode == Opcode.NEW_INSTANCE && code[i].register() == 4 &&
+                (code[i].ref() as? TypeReference)?.type == "Ljava/util/ArrayList;" &&
+                (code[i + 2].ref() as? MethodReference)?.name == "iterator" &&
+                (code[i + 2] as? FiveRegisterInstruction)?.registerC == 0 &&
+                (code[i + 4].ref() as? MethodReference)?.name == "hasNext" &&
+                code[i + 5].opcode == Opcode.MOVE_RESULT && code[i + 5].register() == 5
+        }
+    }.single()
+    method.addInstructions(index, """
+        move-object/from16 v4, p0
+        const-string/jumbo v5, "$names"
+        invoke-static {v0, v4, v5}, Lorg/ungoogled/addon/yahoo/DomainFilter;->filter(Ljava/util/List;Ljava/lang/Object;Ljava/lang/String;)Ljava/util/List;
+        move-result-object v0
+    """.trimIndent())
+}
+
+// Yahoo's two keyword parsers differ in how they escape search operators.
+// Expand only our selfmail:address term at their shared entry point.
+internal fun BytecodePatchContext.installSelfSearch() {
+    val site = findSites(FLUX + "apiclients/", "self-mail search", 1) { m ->
+        if (m.returnType != "Ljava/lang/String;" || (m.accessFlags and 8) == 0 ||
+            m.parameterTypes.map { it.toString() } != listOf("Ljava/util/Set;", "Z"))
+            return@findSites emptyList()
+        val impl = m.implementation ?: return@findSites emptyList()
+        val code = impl.instructions.toList()
+        if (impl.registerCount != 11 || code.size < 80 || code[0].opcode != Opcode.INVOKE_INTERFACE ||
+            (code[0].ref() as? MethodReference)?.name != "isEmpty" ||
+            (code[0] as? FiveRegisterInstruction)?.registerC != 9 ||
+            code[1].opcode != Opcode.MOVE_RESULT || code[1].register() != 0 ||
+            code[5].opcode != Opcode.IF_NEZ || code[5].register() != 10 ||
+            !m.hasString(" ") || code.none { (it.ref() as? MethodReference)?.name == "getEntries" })
+            return@findSites emptyList()
+        listOf(0)
+    }.single()
+    val entry = site.method.implementation!!.instructions[0]
+    site.method.addInstructionsWithLabels(0, """
+        invoke-static {v9}, Lorg/ungoogled/addon/yahoo/SelfMail;->query(Ljava/util/Set;)Ljava/lang/String;
+        move-result-object v0
+        if-eqz v0, :normal_search
+        return-object v0
+    """.trimIndent(), ExternalLabel("normal_search", entry))
+}
+
+// Yahoo's single Flux store owns the live navigation stack. Keep only a weak
+// reference and resolve its top page when the user explicitly asks for a reminder.
+internal fun BytecodePatchContext.installReplyHooks() {
+    val target = "Lorg/ungoogled/addon/yahoo/ReplyTarget;"
+    val store = findSites(FLUX + "store/i;", "mail state store", 1) { m ->
+        if (m.name != "<init>" || !m.hasString("BackgroundActionExecutorContext"))
+            return@findSites emptyList()
+        val code = m.implementation?.instructions?.toList() ?: return@findSites emptyList()
+        if (code.last().opcode != Opcode.RETURN_VOID || code.none {
+                it.opcode == Opcode.IPUT_OBJECT && (it.ref() as? FieldReference)?.name == "h" &&
+                    (it as TwoRegisterInstruction).registerB == 0
+            }) return@findSites emptyList()
+        listOf(code.lastIndex)
+    }.single()
+    store.method.addInstructions(store.index, "invoke-static {p0}, ${target}->attach(Ljava/lang/Object;)V")
+
+    // This method has completed the send request and built the result. v0 is dead
+    // immediately before the return. p2 still holds SelectorProps (mailbox).
+    val sent = findSites("mailcompose/appscenarios/", "send result", 1) { m ->
+        if (m.parameterTypes.size != 4 || m.returnType != "Ljava/lang/Object;" ||
+            m.parameterTypes[0].toString() != FLUX + "state/m;" ||
+            !m.parameterTypes[1].toString().startsWith(FLUX + "state/") ||
+            m.accessFlags and 8 != 0 || !m.hasString("/send?")) return@findSites emptyList()
+        val code = m.implementation?.instructions?.toList() ?: return@findSites emptyList()
+        val end = code.lastIndex
+        val ctor = code.getOrNull(end - 1) as? RegisterRangeInstruction ?: return@findSites emptyList()
+        if (ctor.opcode != Opcode.INVOKE_DIRECT_RANGE || ctor.startRegister != 2 ||
+            (ctor.ref() as? MethodReference)?.definingClass != MODULES + "coremail/actions/SendMessageResultActionPayload;" ||
+            code.last().opcode != Opcode.RETURN_OBJECT || code.last().register() != 2)
+            return@findSites emptyList()
+        listOf(end)
+    }.single()
+    sent.method.addInstructions(sent.index, """
+        move-object/from16 v0, p2
+        invoke-static {v0, v2}, ${target}->sent(Ljava/lang/Object;Ljava/lang/Object;)V
+    """.trimIndent())
+}

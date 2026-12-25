@@ -32,6 +32,10 @@ class YahooInboxCheck {
     static String field(List<Instruction> c, int i) {
         return ((FieldReference)((ReferenceInstruction)c.get(i)).getReference()).getName();
     }
+    static void checkTool(List<Instruction> code, int i, String owner, String name) {
+        check(call(code,i).getDefiningClass().equals("Lorg/ungoogled/addon/yahoo/" + owner + ";")
+                && call(code,i).getName().equals(name), "Missing " + owner + "." + name);
+    }
     public static void main(String[] args) throws Exception {
         if ((args.length != 2 && args.length != 3) || !Set.of("2005680", "2005690").contains(args[0]))
             throw new IllegalArgumentException("Expected build code, patched APK and optional navigation choice");
@@ -41,7 +45,7 @@ class YahooInboxCheck {
         boolean split = args[0].equals("2005690");
         String toolbar = "coremail/uimodel/";
         String plus = PREFIX + "coremail/contextualstates/" + (split ? "sh;" : "ah;");
-        Map<String, String> cases = Map.of(
+        Map<String, String> cases = new HashMap<>(Map.of(
             toolbar + (split ? "z" : "v") + ";->a", "direct",
             toolbar + "EmailListTopAppBarComposableUiModel;->getPropsFromState", "factory",
             "emaillist/composables/" + (split ? "EmailListComposableUiModel;->getPropsFromState" : "f7;->g"), "gift",
@@ -51,21 +55,65 @@ class YahooInboxCheck {
             "deals/contextualstates/" + (split ? "a0" : "d0") + ";->k2", "deals",
             "emaillist/composables/EmailListComposableUiModel;->" + (split ? "F4" : "G4"), "navigation",
             "state/l;->" + (split ? "w1" : "x1"), "planner"
-        );
+        ));
+        cases.put("apiclients/" + (split ? "x0" : "y0") + ";->b", "self");
+        cases.put("emaillist/" + (split ? "k1" : "j0") + ";->y", "domains");
+        cases.put("store/i;-><init>", "store");
+        cases.put("mailcompose/appscenarios/a$a;->s", "sent");
+        cases.put("ui/activities/MailPlusPlusActivity;->onCreate", "menuTab");
+        if (!split) cases.put("ui/activities/BasicActivity;->onCreate", "basicTab");
+        Set<String> requiredRuntime = new HashSet<>(List.of("MailTools", "DomainFilter", "SelfMail",
+                "Reminders", "ReminderQueue", "ReplyTarget", "ReminderReceiver"));
         var apk = DexFileFactory.loadDexContainer(new File(args[1]), Opcodes.getDefault());
         Set<String> seen = new HashSet<>();
         for (var name : apk.getDexEntryNames()) {
             for (var cls : apk.getEntry(name).getDexFile().getClasses()) {
                 String type = cls.getType();
-                if (!type.startsWith(PREFIX) && !type.equals(FLUX + "state/l;")) continue;
-                String owner = type.substring(type.startsWith(PREFIX) ? PREFIX.length() : FLUX.length());
+                if (type.startsWith("Lorg/ungoogled/addon/yahoo/"))
+                    requiredRuntime.remove(type.substring(type.lastIndexOf('/')+1, type.length()-1));
+                check(!type.startsWith("Lorg/ungoogled/addon/androidauto/"), "Maps extension in Yahoo");
+                if (!type.startsWith(FLUX) && !type.startsWith("Lcom/yahoo/mail/ui/activities/")) continue;
+                String owner = type.substring(type.startsWith(PREFIX) ? PREFIX.length() :
+                        type.startsWith(FLUX) ? FLUX.length() : "Lcom/yahoo/mail/".length());
                 for (var m : cls.getMethods()) {
                     String label = cases.get(owner + "->" + m.getName());
                     if (label == null) continue;
+                    if (label.equals("self") && !m.getParameterTypes().toString().equals("[Ljava/util/Set;, Z]")) continue;
+                    if (label.equals("domains") && !m.getReturnType().equals("Ljava/util/ArrayList;")) continue;
+                    if (label.endsWith("Tab") && m.getParameterTypes().size()!=1) continue;
                     check(seen.add(label), "Duplicate " + label);
                     List<Instruction> c = new ArrayList<>();
                     m.getImplementation().getInstructions().forEach(c::add);
                     switch (label) {
+                        case "menuTab", "basicTab" -> {
+                            int i = label.equals("basicTab") ? 76 : split ? 20 : 7;
+                            checkTool(c,i,"MailTools","attach");
+                            check(c.get(i+1).getOpcode()==RETURN_VOID, label);
+                        }
+                        case "self" -> {
+                            checkTool(c,0,"SelfMail","query");
+                            check(((FiveRegisterInstruction)c.get(0)).getRegisterC()==9 &&
+                                c.get(1).getOpcode()==MOVE_RESULT_OBJECT && c.get(2).getOpcode()==IF_EQZ &&
+                                target(c,2)==4 && c.get(3).getOpcode()==RETURN_OBJECT &&
+                                call(c,4).getName().equals("isEmpty"), "Search fallthrough");
+                        }
+                        case "domains" -> {
+                            checkTool(c,172,"DomainFilter","filter");
+                            check(c.get(170).getOpcode()==MOVE_OBJECT_FROM16 &&
+                                ((TwoRegisterInstruction)c.get(170)).getRegisterB()==41 &&
+                                c.get(173).getOpcode()==MOVE_RESULT_OBJECT && reg(c,173)==0 &&
+                                c.get(174).getOpcode()==NEW_INSTANCE, "Folder list");
+                        }
+                        case "store" -> {
+                            checkTool(c,31,"ReplyTarget","attach");
+                            check(c.get(32).getOpcode()==RETURN_VOID, label);
+                        }
+                        case "sent" -> {
+                            checkTool(c,501,"ReplyTarget","sent");
+                            check(call(c,499).getDefiningClass().endsWith("/SendMessageResultActionPayload;") &&
+                                ((TwoRegisterInstruction)c.get(500)).getRegisterB()==42 &&
+                                c.get(502).getOpcode()==RETURN_OBJECT && reg(c,502)==2, "Send result changed");
+                        }
                         case "direct" -> {
                             check(call(c,42).getDefiningClass().equals(plus) && c.get(43).getOpcode()==NOP, label);
                             for (int i : new int[]{51,58,65})
@@ -128,6 +176,7 @@ class YahooInboxCheck {
                 }
             }
         }
+        check(requiredRuntime.isEmpty(), "Missing runtime classes " + requiredRuntime);
         check(seen.size()==cases.size(), "Incomplete: " + seen);
         System.out.println("Yahoo " + args[0] + " (" + choice + ") passed " + seen);
     }

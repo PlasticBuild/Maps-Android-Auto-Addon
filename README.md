@@ -1,26 +1,46 @@
 # Maps and Yahoo Mail for Morphe
 
-[Download 0.2.15](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.15/maps-android-auto-addon-0.2.15.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
+[Download 0.2.16](https://github.com/PlasticBuild/Maps-Android-Auto-Addon/releases/download/v0.2.16/maps-android-auto-addon-0.2.16.mpp) · [Add source](https://morphe.software/add-source?github=PlasticBuild/Maps-Android-Auto-Addon) · [Source JSON](https://raw.githubusercontent.com/PlasticBuild/Maps-Android-Auto-Addon/main/patches-bundle.json)
 
 ## Yahoo Mail 26.49.3
 
-1. Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.15**. Use this source alone for Yahoo Mail.
-2. Select an original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Open the patch selection and check both new patches if you use a saved selection.
-3. **Hide deal summaries** is on by default. It hides the retailer discount cards above opened emails and leaves the email content intact.
-4. In **Expert mode**, enable **Customize message navigation**, tap its gear and set **After deleting or moving a message**. Choose **Return to folder**, **Open next message**, **Open previous message** or **Use Yahoo default**. The last option keeps Yahoo’s existing behavior and is selected by default.
-5. Patch and install. To change navigation later, change the option in Morphe and patch the original app again. Using the same signing key helps preserve your installed app and local data. Uninstalling deletes local data.
+Refresh **Maps and Yahoo Mail** in Morphe and check for **0.2.16**. Select the original Yahoo Mail 26.49.3 package for your device, either build 2005680 (standalone) or 2005690 (split). Use this source alone for Yahoo Mail. If you have a saved selection, enable the three new patches below, then repatch and install. Keep the same signing key to retain local data.
 
-Both changes apply only to the patched app. They leave your Yahoo account settings and subscription unchanged.
+### Mail tools
 
-All nine previous Yahoo patches are included. They hide the gift guide, sponsored inbox rows, the Y+ toolbar button, the Upgrade shortcut in the sidebar and Planner introductions. You can still open Planner manually. Settings, Notifications and plan management remain available. Four patches from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 cover Google ads, tracking, ad permissions and rating prompts.
+Tap the purple **⋮** tab on the left edge of the mail window. Drag it up or down or across to the other side. Each of these three patches can be selected separately. Disable all three before patching to omit the tab.
+
+| Morphe patch | How to use it |
+| --- | --- |
+| **Emails to Myself** | Select **Emails to Myself**, enter your address and tap **Search**. Yahoo searches the active mailbox for messages where that address is both sender and recipient. You can untick the option to remember the address. Search uses Yahoo’s usual service and may appear in search history. |
+| **Local domain blocking** | Open **Blocked domains**. Enter domains such as `example.com` separated by commas or lines, save and reopen the inbox. Matching senders and subdomains are hidden across accounts on this device. Remove a rule to see the rows again. Mixed-sender conversations, your own messages and searches stay visible. Delivery, unread counts and ordinary notifications are unchanged. |
+| **Reply reminders** | Open an email and choose **Remind me to reply**. Confirm the message and choose a delay from five minutes to one week. Enable Yahoo Mail notifications. Use **Manage reminders** to reopen or remove an entry. A notification also offers **In 1 hour** and **Done**. |
+
+Reminders are scheduled on this device for the messages you pick. Android may delay them, especially during battery saving. A matching successful reply observed in the patched app clears the reminder. If you reply elsewhere, remove it manually. No automatic inbox scan runs. Reminders store identifiers and times in private, backup-excluded files. Subjects and senders stay out of the reminder file and notification text. The patch adds no permissions. Up to 40 reminders can be saved. Remove old reminders when you no longer need them.
+
+### Existing Yahoo patches
+
+- **Hide deal summaries** hides the retailer discount cards above opened emails.
+- In Morphe **Expert mode**, tap the gear beside **Customize message navigation** before patching. Choose **Return to folder**, **Open next message**, **Open previous message** or **Use Yahoo default**. To change this selection, repatch the original app.
+- The inbox gift guide, sponsored rows, Y+ toolbar button, sidebar Upgrade shortcut and Planner introductions can all be hidden. Planner remains accessible manually.
+- Four patches from [JoFSlash](https://github.com/JoFSlash/morphe-patches/tree/1dea9edbcbf19c5ab542be20582e062ed42e5f7f) under GPLv3 cover Google ads, tracking, ad permissions and rating prompts. These patches leave your account subscription unchanged.
 
 ### Testing and building
 
-Morphe Manager 2.12.0’s patching host (patcher 2.9.1 on a Linux JVM) applied all 11 patches to both builds, including a full XAPK merge. [Bytecode checks](tests/YahooInboxCheck.java) verified the output for all four navigation options on each build. Signed-in device testing is pending.
+Morphe Manager 2.12.0’s patching host (patcher 2.9.1 on a Linux JVM) applied all 14 patches to both builds, including the split package merge. The checks below cover the modified code and local logic. Signed-in device testing is pending.
 
-Run `java -cp morphe-desktop-all.jar tests/YahooInboxCheck.java 2005680 patched.apk next` with JDK 21 to check a patched APK. Substitute its original build code and the value you selected (`inherit`, `folder`, `next` or `previous`). The test expects all 11 Yahoo patches with the chosen navigation option.
+- Run `bash tests/yahoo.sh ECJ_JAR ANDROID_ALL_JAR` using a runnable Android framework JAR for search, filter and reminder tests.
+- Run `java -cp morphe-desktop-all.jar tests/YahooInboxCheck.java 2005680 patched.apk next` on JDK 21 to check a patched APK. Supply its build code and your navigation choice (`inherit`, `folder`, `next` or `previous`). This test expects all 14 Yahoo patches.
 
 Build the combined bundle with Python 3 and curl using `python3 build_yahoo.py KOTLIN_LIB MORPHE_DESKTOP_JAR ANDROID_JAR ECJ_JAR D8_JAR`. Tested with Java 21, Kotlin 2.4.0, Android 14 framework, ECJ 3.40 and R8 8.7.18. The original build.sh builds Maps alone.
+
+## Optional Maps incident diagnostic
+
+Enable **Inspect native incident alerts** with bearinmindcat’s **Customization screen**. It is off by default. Start Maps fresh for each phone or car test. After navigating, park and open Customization on the phone before closing Maps. Scroll to Native alerts. Reopen the page to refresh.
+
+The diagnostic shows whether the navigation callback ran, the last display check and incident preference, whether selected incident types reached the filter, and the last police or camera eligibility check. Unseen means the check was not observed in this app process. An incident type does not prove a user report or guarantee an alert was shown. Disconnecting Android Auto may change the last display.
+
+This diagnostic adds no network requests, persistent storage or sign-in requirement. It does not change alert behavior, submit reports or enable missing data. Existing Maps network behavior is unchanged.
 
 ## Maps Android Auto add-on
 
